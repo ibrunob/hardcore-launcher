@@ -26,7 +26,7 @@ static class Skins
         }, "Comando /skin", progress);
 
         // El mod no debe actualizarse por su cuenta: lo hace el launcher en cada arranque.
-        File.WriteAllText(Path.Combine(Paths.Dir("server", "config", "skinsrestorer"), "noautoupdate.txt"), "");
+        File.WriteAllText(Path.Combine(Paths.InServer("config", "skinsrestorer"), "noautoupdate.txt"), "");
         HideWarning(Path.Combine(Paths.Server, "config", "skinsrestorer", "config.yml"));
         foreach (string own in new[] { "tabheads.jar", "replay.jar" })
             using (var from = typeof(Skins).Assembly.GetManifestResourceStream(own))
@@ -61,7 +61,7 @@ static class Skins
         object v = found.OrderBy(x => ids.FindIndex(id => x.Arr("game_versions").Contains(id))).ThenBy(x => x.Str("version_type") == "release" ? 0 : 1).FirstOrDefault();
         if (v == null) throw new UserError("El mod " + project + " todavía no está para Minecraft " + version + ".");
         object f = v.Arr("files").OrderBy(x => x.Str("primary") == "True" ? 0 : 1).First();
-        return new FileJob(f.Str("url"), Path.Combine(Paths.Dir("server", "mods"), project + ".jar"), f.Str("hashes", "sha1"), long.Parse(f.Str("size")));
+        return new FileJob(f.Str("url"), Path.Combine(Paths.InServer("mods"), project + ".jar"), f.Str("hashes", "sha1"), long.Parse(f.Str("size")));
     }
 
     /// 26.4.2 → 26.4.2, 26.4.1, 26.4: los mods de una versión suelen valer para sus parches.

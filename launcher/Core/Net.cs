@@ -37,6 +37,19 @@ static class Net
         return r;
     }
 
+    /// Si este PC tiene internet ahora mismo.
+    public static bool Online()
+    {
+#if TEST
+        if (Tunnel.Cut) return false;
+#endif
+        return new[] { "piston-meta.mojang.com", "1.1.1.1" }.AsParallel().Any(host =>
+        {
+            try { using (var c = new System.Net.Sockets.TcpClient()) return c.ConnectAsync(host, 443).Wait(4000); }
+            catch (Exception) { return false; }
+        });
+    }
+
     public static Response Send(string method, string url, string body = null, string type = "application/json", string auth = null, string soapAction = null)
     {
         var r = Req(url);

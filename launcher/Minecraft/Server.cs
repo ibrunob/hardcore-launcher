@@ -17,6 +17,8 @@ class ServerHost
 {
     public event Action<string> Log = delegate { };
     public event Action Exited = delegate { };
+    /// Se ha caído sin que nadie lo parase. Llega antes que Exited.
+    public event Action Crashed = delegate { };
 
     /// Un servidor en marcha. Al cambiar de mundo hay dos a la vez durante un rato.
     class Box
@@ -28,6 +30,8 @@ class ServerHost
 
     volatile bool stopping, resetting;
     readonly Proxy proxy = new Proxy();
+    /// La puerta de entrada. No se cierra con el servidor: por ella hablan también los launchers.
+    public Proxy Door { get { return proxy; } }
     readonly Deaths deaths;
     // Con qué se arrancó, para poder repetirlo.
     Game game; Session player; string oldUuid, fabric;
@@ -46,9 +50,17 @@ class ServerHost
     /// Quién está dentro ahora mismo.
     public string[] Online { get { return Running ? proxy.Players.Select(p => p.Name).Distinct().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray() : new string[0]; } }
     public int DeathsOf(string name) { return deaths.Of(name); }
+    public System.Collections.Generic.Dictionary<string, int> AllDeaths { get { return deaths.All; } }
     public int TotalDeaths { get { return deaths.Total; } }
     /// Mundos perdidos o dejados atrás.
-    public static int PastWorlds { get { return Directory.GetDirectories(Paths.Dir("mundos_anteriores")).Length; } }
+    public static int PastWorlds
+    {
+        get { int n; return Math.Max(0, Directory.GetDirectories(Paths.Past).Length + (int.TryParse(ReadText(PastFile), out n) ? n : 0)); }
+        // Los que se perdieron en el PC de otro no están en esta carpeta, pero cuentan igual.
+        set { File.WriteAllText(PastFile, (value - Directory.GetDirectories(Paths.Past).Length).ToString()); }
+    }
+    static string PastFile { get { return Path.Combine(Paths.Server, "intentos.txt"); } }
+    static string ReadText(string f) { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }
     public static DateTime WorldSince { get { return Directory.GetCreationTime(Paths.World); } }
 
     static string VersionFile { get { return Path.Combine(Paths.Server, "version.txt"); } }
@@ -72,7 +84,7 @@ class ServerHost
         File.Delete(LogFile(Path.GetFileName(world)));
         if (Directory.Exists(world))
         {
-            string name = Path.Combine(Paths.Dir("mundos_anteriores"), "mundo-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")), dest = name;
+            string name = Path.Combine(Paths.Past, "mundo-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")), dest = name;
             for (int i = 2; Directory.Exists(dest); i++) dest = name + "-" + i;
             Directory.Move(world, dest);
         }
@@ -183,7 +195,7 @@ class ServerHost
     public string Start(Game g, int port, Session offline, string realUuid, Action<string, double> progress)
     {
         stopping = false;
-        if (PortBusy(port))
+        if (!proxy.IsOpen && PortBusy(port))
             throw new UserError("El puerto " + port + " ya está en uso. ¿Hay otro servidor de Minecraft abierto?\n\nSi el launcher se cerró de golpe, termina el proceso «java.exe» desde el Administrador de tareas.");
         CloseLeftover(progress);
         ArchiveStrays();
@@ -271,7 +283,7 @@ class ServerHost
     public void Reset(string dead, string hostName, string publicAddress, Action<string, double> progress)
     {
         if (!Running) return;
-        resetting = true;
+        lock (freezing) resetting = true;
         bool ok = false;
         Box old = cur;
         try
@@ -317,7 +329,7 @@ class ServerHost
         finally
         {
             resetting = false;
-            if (!ok && !Running) { proxy.Close(); Exited(); }
+            if (!ok && !Running) { proxy.Hold(); Exited(); }
         }
     }
 
@@ -417,9 +429,14 @@ class ServerHost
             if (e.Data == null) return;
             lock (tail) { tail.Enqueue(e.Data); if (tail.Count > 6) tail.Dequeue(); }
             string line = Regex.Replace(e.Data, @"\x1B\[[\d;]*m", ""); // sin colores de consola
+            Match moved = Regex.Match(line, @"\]: hcl-replay traslado ([0-9a-f]+)$");
+            if (moved.Success) MoveOrder = moved.Groups[1].Value;
+            var wait = saved;
+            if (wait != null && Regex.IsMatch(line, @"\]: (System chat: )?Saved the game$")) wait.Set();
             if (line.EndsWith("]: hcl-replay lista")) box.Replay = true;
             else if (line.Contains("]: hcl-replay vista") || line.Contains("]: hcl-replay error")) box.Seen = true;
-            bool quiet = deaths.Read(line, c => Send(box, c)) || (line.Contains("]: hcl-replay ") && !line.Contains("error"));
+            bool quiet = deaths.Read(line, c => Send(box, c)) || (line.Contains("]: hcl-replay ") && !line.Contains("error"))
+                || Regex.IsMatch(line, @"\]: (System chat: )?(Automatic saving is now (dis|en)abled|Saving is already turned (off|on)|Saving the game \(|Saved the game$|ThreadedAnvilChunkStorage)") || (saved != null && line.Contains("]: Saving chunks for level"));
 #if TEST
             if (box != cur) Log("(nuevo) " + line); else
 #endif
@@ -435,7 +452,8 @@ class ServerHost
                 try { RestorePlayer(); } catch (Exception x) { Log("No se pudieron recolocar los datos del jugador, se reintentará al encender: " + x.Message); }
             ready.TrySetException(new UserError("El servidor no ha podido arrancar:\n\n" + last));
             if (resetting || box != cur) return;
-            proxy.Close();
+            proxy.Hold();
+            if (!stopping) Crashed();
             Exited();
         };
         Guid real;
@@ -457,6 +475,76 @@ class ServerHost
         return box;
     }
 
+    /// La orden de traslado de esta versión de Minecraft, que da el mod; vacía si no ha podido.
+    public volatile string MoveOrder = "";
+
+    readonly object freezing = new object();
+    volatile ManualResetEventSlim saved;
+    /// Guarda el mundo y, mientras el servidor sigue jugando sin tocar el disco, lo deja copiar. False si no era buen momento.
+    public bool Frozen(Action<string> copy)
+    {
+        lock (freezing)
+        {
+            if (!Running || resetting || stopping) return false;
+            Box box = cur;
+            try
+            {
+                saved = new ManualResetEventSlim(false);
+                Send(box, "save-off"); Send(box, "save-all flush");
+                if (!saved.Wait(60000)) return false;
+                copy(Paths.World);
+                return Running && !stopping;
+            }
+            finally { saved = null; Send(box, "save-on"); }
+        }
+    }
+
+    /// Cambia entre la partida propia y la de un amigo.
+    public void Use(bool borrowed)
+    {
+        if (Paths.Borrowed == borrowed || Running) return;
+        Paths.Borrowed = borrowed;
+        deaths.Load();
+    }
+
+    /// Pone como mundo actual una copia traída de otro PC. El que hubiera se aparta, no se borra.
+    public void Adopt(Copy c, string from, string realUuid, string name)
+    {
+        RestorePlayer();
+        if (Directory.Exists(Paths.World))
+        {
+            string aside = Paths.Dir("copias");
+            Retry(() => Directory.Move(Paths.World, Path.Combine(aside, "sustituido-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"))));
+            foreach (string old in Directory.GetDirectories(aside, "sustituido-*").OrderByDescending(d => d).Skip(3))
+                try { Directory.Delete(old, true); } catch (IOException) { }
+        }
+        string world = "world-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), dir = Path.Combine(Paths.Server, world), skins = Paths.InServer("config", "skinsrestorer");
+        foreach (var f in c.files)
+        {
+            string rel = f.p.Replace('/', '\\'), to = rel.StartsWith("world\\") ? Path.Combine(dir, rel.Substring(6)) : Path.Combine(skins, rel.Substring(6));
+            Directory.CreateDirectory(Path.GetDirectoryName(to));
+            File.Copy(Path.Combine(from, rel), to, true); // conserva la fecha
+        }
+        Directory.CreateDirectory(dir);
+        Directory.SetCreationTimeUtc(dir, Copy.Epoch.AddSeconds(c.since));
+        // En la copia, quien juega con una cuenta antigua está con su identificador local.
+        Guid real;
+        if (Guid.TryParse(realUuid, out real)) RenamePlayer(dir, Auth.OfflineUuid(name), real.ToString());
+        Paths.WorldName = world;
+        File.WriteAllText(VersionFile, c.version);
+        PastWorlds = c.past;
+        File.WriteAllText(Paths.Deaths, Json.Write(c.deaths));
+        deaths.Load();
+    }
+
+    /// Manda a los amigos a la puerta de su propio launcher, que los tendrá esperando mientras la partida cambia de PC.
+    public void SendAway(string hostName)
+    {
+        foreach (var p in proxy.Players)
+            if (p.Host == "127.0.0.1" && Auth.ValidName(p.Name) && !p.Name.Equals(hostName, StringComparison.OrdinalIgnoreCase)) Command("transfer \"127.0.0.1\" " + p.Port + " " + p.Name);
+        for (int i = 0; i < 50 && proxy.Players.Any(p => !p.Name.Equals(hostName, StringComparison.OrdinalIgnoreCase)); i++) Thread.Sleep(100);
+    }
+
     public void Command(string c) { Send(cur, c); }
 
     static void Send(Box box, string c)
@@ -473,7 +561,7 @@ class ServerHost
         if (n != null) try { n.P.Kill(); } catch (Exception) { } // a medio crear, sin estrenar
         Command("stop");
         if (!cur.P.WaitForExit(120000)) return false;
-        proxy.Close();
+        proxy.Hold();
         RestorePlayer();
         return true;
     }

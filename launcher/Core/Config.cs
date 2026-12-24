@@ -14,6 +14,8 @@ class Config
     public string account = "";    // nombre de la última cuenta Microsoft, solo para rellenar el nombre
     public string uuid = "";       // identificador real de la cuenta antigua, para conservar sus datos
     public string offlineName = ""; // nombre con el que se juega
+    public string backup = "";    // «yes» si este PC puede seguir la partida de un amigo; vacío si no se ha preguntado
+    public string party = "", partyAddress = ""; // la última partida ajena y la dirección con la que se entró
     public bool eula;
     public bool autoReset = true;  // empezar otro mundo cuando muere alguien
 

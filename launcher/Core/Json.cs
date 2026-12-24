@@ -6,6 +6,7 @@ static class Json
 {
     static JavaScriptSerializer S() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
     public static object Parse(string s) { return S().DeserializeObject(s); }
+    public static T Convert<T>(object o) { return S().ConvertToType<T>(o); }
     public static string Write(object o) { return S().Serialize(o); }
 
     public static object At(this object o, params string[] path)
@@ -20,7 +21,7 @@ static class Json
     public static string Str(this object o, params string[] path)
     {
         object v = o.At(path);
-        return v == null ? null : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+        return v == null ? null : System.Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
     }
     public static object[] Arr(this object o, params string[] path) { return o.At(path) as object[] ?? new object[0]; }
     public static Dictionary<string, object> Map(this object o, params string[] path)

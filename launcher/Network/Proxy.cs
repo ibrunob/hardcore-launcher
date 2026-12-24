@@ -19,18 +19,24 @@ class Proxy
     readonly Dictionary<TcpClient, Player> open = new Dictionary<TcpClient, Player>(); // Player es null si aún no juega
 
     public bool IsOpen { get { return listener != null; } }
+    public int Port { get; private set; }
+    /// Otro launcher que quiere hablar con este.
+    public Action<Wire> Visitor = w => { };
     /// Quien está dentro del servidor ahora mismo, y la dirección que usó para entrar.
     public List<Player> Players { get { lock (open) return open.Values.Where(p => p != null).ToList(); } }
 
-    public void Open(int port)
+    /// Con local solo se entra desde este PC, que es por donde llega la conexión directa.
+    public void Open(int port, bool local = false)
     {
         if (listener != null) return;
+        Port = port;
 #if TEST
         var l = new TcpListener(IPAddress.Loopback, port);
         l.Start();
 #else
         TcpListener l;
-        try { l = new TcpListener(IPAddress.IPv6Any, port); l.Server.DualMode = true; l.Start(); }
+        if (local) { l = new TcpListener(IPAddress.Loopback, port); l.Start(); }
+        else try { l = new TcpListener(IPAddress.IPv6Any, port); l.Server.DualMode = true; l.Start(); }
         catch (SocketException) { l = new TcpListener(IPAddress.Any, port); l.Start(); } // Windows sin IPv6
 #endif
         Native.Private(l.Server);
@@ -63,7 +69,7 @@ class Proxy
         lock (open) { foreach (var c in open.Keys) c.Close(); }
     }
 
-    static void Spawn(Action a)
+    public static void Spawn(Action a)
     {
         new Thread(() =>
         {
@@ -91,6 +97,12 @@ class Proxy
             int protocol = ReadVarInt(r);
             string host = ReadString(r);
             int port = r.ReadByte() << 8 | r.ReadByte(), intent = ReadVarInt(r);
+            if (intent == Wire.Intent && host == Wire.Host)
+            {
+                lock (open) open.Remove(c); // no es un jugador
+                using (var w = new Wire(c, 12000)) Visitor(w);
+                return;
+            }
             byte[] login = null;
             Player me = null;
             if (intent == 2 || intent == 3)
@@ -99,7 +111,7 @@ class Proxy
                 var lr = new MemoryStream(login);
                 if (ReadVarInt(lr) != 0) return;
                 me = new Player { Name = ReadString(lr), Host = host.Split('\0')[0].TrimEnd('.'), Port = port };
-                Wait(cs);
+                Wait(cs, ready, 1);
             }
             else if (!ready.IsSet) return;
 
@@ -131,19 +143,25 @@ class Proxy
     }
 
     /// Minecraft corta a los 30 s sin noticias, así que se le hace una pregunta sin importancia cada pocos segundos.
-    void Wait(Stream cs)
+    /// Devuelve el número de la siguiente pregunta.
+    public static int Wait(Stream cs, ManualResetEventSlim ready, int i)
     {
-        for (int i = 1; !ready.Wait(4000); i++)
+        for (int end = i + 75; !ready.Wait(4000); i++)
         {
-            if (i > 75) throw new TimeoutException();
-            var q = new MemoryStream();
-            WriteVarInt(q, 4); WriteVarInt(q, i); WriteString(q, "hcl:espera");
-            WritePacket(cs, q.ToArray());
-            if (ReadPacket(cs)[0] != 2) throw new IOException();
+            if (i > end) throw new TimeoutException();
+            Ask(cs, i);
         }
+        return i;
+    }
+    public static void Ask(Stream cs, int i)
+    {
+        var q = new MemoryStream();
+        WriteVarInt(q, 4); WriteVarInt(q, i); WriteString(q, "hcl:espera");
+        WritePacket(cs, q.ToArray());
+        if (ReadPacket(cs)[0] != 2) throw new IOException();
     }
 
-    static byte[] ReadPacket(Stream s)
+    public static byte[] ReadPacket(Stream s)
     {
         int len = ReadVarInt(s);
         if (len < 1 || len > 8192) throw new IOException();
@@ -151,13 +169,13 @@ class Proxy
         for (int n = 0, k; n < len; n += k) if ((k = s.Read(b, n, len - n)) <= 0) throw new EndOfStreamException();
         return b;
     }
-    static void WritePacket(Stream s, byte[] body)
+    public static void WritePacket(Stream s, byte[] body)
     {
         var o = new MemoryStream();
         WriteVarInt(o, body.Length); o.Write(body, 0, body.Length);
         s.Write(o.ToArray(), 0, (int)o.Length);
     }
-    static string ReadString(Stream s)
+    public static string ReadString(Stream s)
     {
         int len = ReadVarInt(s);
         if (len < 0 || len > 4096) throw new IOException();
@@ -165,7 +183,7 @@ class Proxy
         if (s.Read(b, 0, len) != len) throw new EndOfStreamException(); // siempre desde memoria
         return Encoding.UTF8.GetString(b);
     }
-    static void WriteString(Stream s, string v)
+    public static void WriteString(Stream s, string v)
     {
         byte[] b = Encoding.UTF8.GetBytes(v);
         WriteVarInt(s, b.Length); s.Write(b, 0, b.Length);

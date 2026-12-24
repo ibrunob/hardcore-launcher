@@ -14,13 +14,20 @@ class Deaths
 
     public event Action<string> Died = delegate { };
 
-    static string FilePath { get { return Path.Combine(Paths.Dir(), "muertes.json"); } }
+    public Deaths() { Load(); }
 
-    public Deaths()
+    /// Las de la partida en curso, que puede ser la propia o la de un amigo.
+    public void Load()
     {
-        try { foreach (var kv in Json.Parse(File.ReadAllText(FilePath)).Map()) if (Auth.ValidName(kv.Key)) count[kv.Key] = Convert.ToInt32(kv.Value); }
-        catch (Exception) { }
+        lock (seen) seen.Clear();
+        lock (count)
+        {
+            count.Clear();
+            try { foreach (var kv in Json.Parse(File.ReadAllText(Paths.Deaths)).Map()) if (Auth.ValidName(kv.Key)) count[kv.Key] = Convert.ToInt32(kv.Value); }
+            catch (Exception) { }
+        }
     }
+    public Dictionary<string, int> All { get { lock (count) return new Dictionary<string, int>(count); } }
 
     public int Of(string name) { int n; lock (count) return count.TryGetValue(name, out n) ? n : 0; }
     public int Total { get { lock (count) return count.Values.Sum(); } }
@@ -71,7 +78,7 @@ class Deaths
             count.TryGetValue(name, out before);
             if (now <= before) return;
             count[name] = now;
-            File.WriteAllText(FilePath, Json.Write(count));
+            File.WriteAllText(Paths.Deaths, Json.Write(count));
         }
         Died(name);
     }

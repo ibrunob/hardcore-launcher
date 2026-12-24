@@ -42,7 +42,7 @@ static class Heads
     public static Bitmap Get(string name)
     {
         string key = name.ToLowerInvariant();
-        string file = Path.Combine(Paths.Root, "server", "config", "skinsrestorer", "players", new Guid(Auth.OfflineUuid(name)) + ".player");
+        string file = Path.Combine(Paths.Server, "config", "skinsrestorer", "players", new Guid(Auth.OfflineUuid(name)) + ".player");
         DateTime when = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
         KeyValuePair<DateTime, Bitmap> r;
         bool known = real.TryGetValue(key, out r);

@@ -144,6 +144,7 @@ class Scene : Control
 class PlayerRow : Control
 {
     public readonly string Player; readonly bool me;
+    public string Via = ""; // cómo está su conexión
     public bool Online; public int Deaths; public bool Running;
     public readonly BlockButton Remove;
 
@@ -168,7 +169,7 @@ class PlayerRow : Control
         {
             int d = Theme.S(g, 8);
             Theme.Fill(g, Theme.Green, x + 2, (Height - d) / 2 + 1, d, d);
-            TextRenderer.DrawText(g, "dentro", Theme.Small, new Rectangle(x + d + Theme.S(g, 8), 0, Theme.S(g, 70), Height), Theme.Green, f);
+            TextRenderer.DrawText(g, Via == "" ? "dentro" : "dentro, " + Via, Theme.Small, new Rectangle(x + d + Theme.S(g, 8), 0, Theme.S(g, 170), Height), Theme.Green, f);
         }
         string deaths = Deaths == 0 ? "sin muertes" : Deaths == 1 ? "1 muerte" : Deaths + " muertes";
         TextRenderer.DrawText(g, deaths, Theme.Small, new Rectangle(right - Theme.S(g, 110), 0, Theme.S(g, 110), Height), Deaths == 0 ? Theme.Dim : Theme.RedText, f | TextFormatFlags.Right);

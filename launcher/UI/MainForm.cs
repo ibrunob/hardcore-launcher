@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 /// La ventana principal.
-class MainForm : Form
+partial class MainForm : Form
 {
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
 
@@ -48,6 +48,8 @@ class MainForm : Form
     readonly Label addressText = new Label { ForeColor = Theme.Dim };
     readonly Field address = new Field("Pega aquí la dirección que te ha pasado");
     readonly BlockButton paste = new BlockButton("Pegar", Look.Plain), changeAddress = new BlockButton("Usar otra dirección", Look.Quiet), copyName = new BlockButton("Copiar mi nombre", Look.Plain);
+    readonly Toggle backup = new Toggle("Seguir jugando si se cae el host");
+    readonly Label backupText = new Label { ForeColor = Theme.Dim, UseMnemonic = false };
     readonly Label tellName = new Label { ForeColor = Theme.Dim, UseMnemonic = false };
     bool editAddress;
 
@@ -60,6 +62,7 @@ class MainForm : Form
 
     public MainForm()
     {
+        party = new Party(server);
         Text = Title;
         Font = Theme.Body;
         ClientSize = new Size(900, 634); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
@@ -91,6 +94,7 @@ class MainForm : Form
         Put(joinPanel, addressText, 25, 46, 506, 40);
         Put(joinPanel, address, 28, 92, 372, 38); Put(joinPanel, paste, 408, 92, 120, 38); Put(joinPanel, changeAddress, 22, 90, 200, 30);
         Put(joinPanel, new Label { ForeColor = Theme.Dim, Text = "No tienes que instalar Minecraft: al pulsar JUGAR se descarga la misma versión que usa tu amigo y entras directo." }, 25, 146, 506, 44);
+        Put(joinPanel, backup, 28, 206, 400, 26); Put(joinPanel, backupText, 25, 236, 506, 44);
         Put(joinPanel, Heading("Antes de entrar"), 569, 18, 300, 26);
         Put(joinPanel, tellName, 569, 46, 306, 40);
         Put(joinPanel, copyName, 572, 92, 300, 38);
@@ -118,24 +122,34 @@ class MainForm : Form
         address.Box.Leave += (s, e) => { cfg.Save(); Refresh_(); };
         paste.Click += (s, e) => { if (Clipboard.ContainsText()) { address.Box.Text = Clipboard.GetText().Trim(); cfg.Save(); Refresh_(); } };
         changeAddress.Click += (s, e) => { editAddress = true; Refresh_(); address.Box.Focus(); address.Box.SelectAll(); };
-        copyName.Click += (s, e) => Copy(cfg.offlineName, "Nombre copiado. Pásaselo a tu amigo para que te añada.");
-        copy.Click += (s, e) => { cfg.shared = Share(); cfg.Save(); Copy(Share(), "Dirección copiada. Es para amigos que ya tienen el launcher."); };
+        copyName.Click += (s, e) => Clip(cfg.offlineName, "Nombre copiado. Pásaselo a tu amigo para que te añada.");
+        copy.Click += (s, e) => { cfg.shared = Share(); cfg.Save(); Clip(Share(), "Dirección copiada. Es para amigos que ya tienen el launcher."); };
         invite.Click += async (s, e) => await Guard(MakeInvite);
         folder.Click += (s, e) => Process.Start("explorer.exe", Game.Quote(Paths.Dir()));
         showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
-        stop.Click += async (s, e) => await Guard(StopServer);
+        stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
         newWorld.Click += async (s, e) => await Guard(NewWorld);
         play.Click += async (s, e) => await Guard(Play);
         clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
         Heads.Changed += () => { chip.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
         server.Log += l => UI(() => AddLog(l));
         server.Died += n => UI(() => { Refresh_(); OnDeath(n); });
-        server.Exited += () => UI(() => { Task.Run(() => tunnel.Close()); SetThreadExecutionState(0x80000000); if (!busy) Status("El mundo está guardado."); Refresh_(); });
+        server.Exited += () => UI(() => { SetThreadExecutionState(0x80000000); Refresh_(); });
+        backup.Checked = cfg.backup == "yes";
+        backup.CheckedChanged += async (s, e) =>
+        {
+            if (backup.Checked == (cfg.backup == "yes")) return;
+            if (backup.Checked && !AcceptEula()) { backup.Checked = false; return; }
+            SetBackup(backup.Checked);
+            await Standby(); Refresh_();
+        };
+        WireParty();
         FormClosing += OnClosing_;
-        FormClosed += (s, e) => tunnel.Close();
+        FormClosed += (s, e) => { if (party.Guest) { party.Leave(); Thread.Sleep(400); } tunnel.Close(); };
         Shown += async (s, e) =>
         {
             Refresh_(); clock.Start(); play.Focus();
+            if (Party.Any) Standby().ContinueWith(t => { }); // por si un amigo viene a por la copia
             if (cfg.hostAddress != "" && !Tunnel.IsAddress(cfg.hostAddress)) publicIp = await Task.Run(() => Router.PublicIp());
             Refresh_();
 #if TEST
@@ -144,45 +158,6 @@ class MainForm : Form
         };
         Refresh_();
     }
-
-#if TEST
-    async void TestHook()
-    {
-        string shot = Environment.GetEnvironmentVariable("HCL_SHOT");
-        if (shot != null)
-        {
-            string what = Environment.GetEnvironmentVariable("HCL_VIEW") ?? "";
-            if (what == "name") { new NameDialog("") { StartPosition = FormStartPosition.CenterScreen }.Show(); await Task.Delay(400); Snap(shot, Application.OpenForms[1]); closing = true; Environment.Exit(0); }
-            if (what == "busy") { busy = true; Progress("Descargando Minecraft 26.4.1…", 0.43); }
-            if (what == "log") { logPanel.Visible = true; AddLog("Prueba joined the game"); AddLog("Prueba was slain by Zombie"); }
-            if (what == "ask") { UI(() => Dialog.Ask(this, "¿Empezar otro mundo?", "El mundo actual no se borra: se guarda en la carpeta «mundos_anteriores».", "Empezar otro", "Seguir en este", true)); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
-            if (what == "tell") { UI(() => Dialog.Tell(this, "El servidor de tu amigo no responde.", "Comprueba que lo tiene encendido y que la dirección es la que te ha pasado.")); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
-            if (what == "error") friendError.Text = "«a b» no vale: de 3 a 16 letras, números o guiones bajos.";
-            await Task.Delay(1500); Refresh_(); await Task.Delay(200);
-            Snap(shot); Close(); return;
-        }
-        if (Environment.GetEnvironmentVariable("HCL_AUTOPLAY") != "1") return;
-        await Guard(Play);
-        Task.Run(() => { for (string f = Path.Combine(Paths.Dir(), "cmd.txt"); ; Thread.Sleep(300)) try { if (File.Exists(f)) { string c = File.ReadAllText(f).Trim(); File.Delete(f); if (c.StartsWith("@")) UI(() => Drive(c.Substring(1).Split(new[] { ' ' }, 2))); else server.Command(c); } } catch { } });
-        await Task.Delay(int.Parse(Environment.GetEnvironmentVariable("HCL_SECONDS") ?? "60") * 1000);
-        Snap(Path.Combine(Paths.Dir(), "ui.png"));
-        try { client.Kill(); } catch { }
-        await StopServer();
-        closing = true; Close();
-    }
-    /// Pulsa los controles de verdad desde las pruebas: «@add nombre», «@remove nombre», «@ok», «@stop», «@close», «@snap fichero».
-    void Drive(string[] c)
-    {
-        Dialog d = Application.OpenForms.OfType<Dialog>().FirstOrDefault();
-        if (c[0] == "add") { friend.Box.Text = c[1]; addFriend.PerformClick(); }
-        if (c[0] == "remove") list.Controls.OfType<PlayerRow>().First(r => r.Player == c[1]).Remove.PerformClick();
-        if (c[0] == "ok" && d != null) d.Controls.OfType<BlockButton>().First(x => x.DialogResult == DialogResult.OK).PerformClick();
-        if (c[0] == "stop") stop.PerformClick();
-        if (c[0] == "close") Close();
-        if (c[0] == "snap") Snap(c[1], d ?? (Form)this);
-    }
-    void Snap(string f, Form w = null) { w = w ?? this; using (var b = new Bitmap(w.Width, w.Height)) { w.DrawToBitmap(b, new Rectangle(0, 0, w.Width, w.Height)); b.Save(f); } }
-#endif
 
     static void Put(Control parent, Control c, int x, int y, int w, int h) { c.SetBounds(x, y, w, h); parent.Controls.Add(c); }
 
@@ -194,13 +169,13 @@ class MainForm : Form
     void Done(string s) { note = s; }
     void Progress(string s, double v) { UI(() => { if (!busy) return; meter.Value = v; percent = v; Status(s); }); }
     double percent = -1;
-    void Copy(string text, string done)
+    void Clip(string text, string done)
     {
         try { Clipboard.SetText(text); Status(done); }
         catch (ExternalException) { Status("Otro programa está usando el portapapeles. Prueba otra vez."); }
     }
     /// Dirección para los amigos; vacía hasta que el servidor se ha encendido una vez con éxito.
-    string Share() { return cfg.hostAddress == "" || Tunnel.IsAddress(cfg.hostAddress) || publicIp == null ? cfg.hostAddress : publicIp + ":" + cfg.port; }
+    string Share() { return Paths.Borrowed ? party.Address : cfg.hostAddress == "" || Tunnel.IsAddress(cfg.hostAddress) || publicIp == null ? cfg.hostAddress : publicIp + ":" + cfg.port; }
 
     static string Ago(DateTime t)
     {
@@ -211,10 +186,12 @@ class MainForm : Form
         return (int)d.TotalDays == 1 ? "hace 1 día" : "hace " + (int)d.TotalDays + " días";
     }
 
+    string CopyAge() { var c = party.LastCopy; return c == null ? "ninguna" : Ago(Copy.Epoch.AddSeconds(c.taken).ToLocalTime()); }
+
     /// La franja de estado: qué pasa ahora y, debajo, qué puedes hacer.
     void Describe()
     {
-        bool run = server.Running, playing = client != null && !client.HasExited, host = hostTab.Checked;
+        bool run = server.Running, playing = client != null && !client.HasExited, host = run || (hostTab.Checked && !party.Guest);
         string a, b; Color c;
         if (busy)
         {
@@ -225,7 +202,13 @@ class MainForm : Form
         {
             int n = server.Online.Length; c = Theme.Green;
             a = "Servidor encendido, " + (n == 0 ? "sin nadie dentro" : n == 1 ? "1 jugador dentro" : n + " jugadores dentro");
-            b = note != "" ? note : shut != "" ? shut : "Tus amigos pueden entrar mientras este launcher siga abierto.";
+            b = note != "" ? note : shut != "" ? shut : party.NextHost != null ? "Si este PC se cae, la partida sigue en el de " + party.NextHost + ". Última copia: " + CopyAge() + "." : "Tus amigos pueden entrar mientras este launcher siga abierto.";
+        }
+        else if (party.Guest && party.Trouble != "") { a = party.Trouble; b = "No cierres Minecraft: volverás a entrar solo."; c = Theme.Amber; }
+        else if (party.Guest)
+        {
+            a = "Jugando en el PC de " + party.HostName; c = Theme.Green;
+            b = (party.Way == "" ? "" : "Conexión " + party.Way + ", " + party.Ms + " ms. ") + (party.Copying >= 0 ? "Trayendo la copia del mundo: " + (int)(party.Copying * 100) + " %." : note != "" ? note : party.CanHost && party.LastCopy != null ? "Copia del mundo: " + CopyAge() + "." : "Deja el launcher abierto hasta que termines.");
         }
         else if (playing && host) { a = "Servidor apagado"; b = (note + " Cierra Minecraft para poder encenderlo otra vez.").Trim(); c = Theme.Dim; }
         else if (playing) { a = "Jugando"; b = note != "" ? note : "Deja el launcher abierto hasta que termines."; c = Theme.Green; }
@@ -241,7 +224,7 @@ class MainForm : Form
 
     void Refresh_()
     {
-        bool run = server.Running, playing = client != null && !client.HasExited, host = hostTab.Checked, locked = busy || run || playing;
+        bool run = server.Running, playing = client != null && !client.HasExited, host = run || (hostTab.Checked && !party.Guest), locked = busy || run || playing;
         string me = cfg.offlineName; string[] online = server.Online;
         if (!busy) { meter.Value = -2; percent = -1; doing = ""; }
 
@@ -286,9 +269,10 @@ class MainForm : Form
         foreach (PlayerRow r in list.Controls)
         {
             bool on = online.Contains(r.Player, StringComparer.OrdinalIgnoreCase); int d = server.DeathsOf(r.Player);
+            string via = party.Hosting ? party.LinkOf(r.Player) : "";
             if (r.Remove != null) r.Remove.Enabled = !busy;
-            if (r.Online == on && r.Deaths == d && r.Running == run) { Heads.Get(r.Player); continue; }
-            r.Online = on; r.Deaths = d; r.Running = run; r.Invalidate();
+            if (r.Via == via && r.Online == on && r.Deaths == d && r.Running == run) { Heads.Get(r.Player); continue; }
+            r.Via = via; r.Online = on; r.Deaths = d; r.Running = run; r.Invalidate();
         }
         empty.Top = list.Bottom + strip.Height / 6;
         empty.Visible = names.Count <= (me == "" ? 0 : 1);
@@ -304,6 +288,8 @@ class MainForm : Form
         address.Enabled = paste.Enabled = changeAddress.Enabled = !busy && !playing;
         SetText(tellName, me == "" ? "Tu amigo tiene que añadir tu nombre a su lista. Primero ponte uno." : "Tu amigo tiene que añadirte a su lista con este nombre: " + me);
         copyName.Enabled = me != "";
+        backup.Enabled = !locked && Party.EnoughMemory;
+        SetText(backupText, !Party.EnoughMemory ? "Este PC tiene poca memoria para llevar la partida y jugar a la vez." : "Tu launcher guarda una copia del mundo. Si el PC de tu amigo se cae, la partida sigue en el tuyo o en el de otro.");
         Describe();
     }
     string shownNames;
@@ -312,7 +298,7 @@ class MainForm : Form
     void AddLog(string line)
     {
 #if TEST
-        File.AppendAllText(Path.Combine(Paths.Dir(), "launcher.log"), line + "\n");
+        File.AppendAllText(Path.Combine(Paths.Dir(), "launcher.log"), DateTime.Now.ToString("HH:mm:ss ") + line + "\n");
 #endif
         line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: ", "");
         if (log.TextLength > 60000) log.Text = log.Text.Substring(30000);
@@ -368,102 +354,9 @@ class MainForm : Form
         return true;
     }
 
-    // ---------- jugar ----------
-
-    async Task Play()
-    {
-        if (!EnsureName()) return;
-        session = Auth.Offline(cfg.offlineName);
-        if (hostTab.Checked) await PlayHost(); else await PlayJoin();
-    }
-
-    async Task PlayJoin()
-    {
-        string host = "127.0.0.1", addr = cfg.address, version = null; int port = 0;
-        bool p2p = Tunnel.IsAddress(addr);
-        if (!p2p) Game.SplitAddress(addr, out host, out port);
-        if (addr == "") throw new UserError("Falta la dirección de tu amigo\n\nPídesela y pégala en la casilla, o pídele que te mande su launcher: ya la lleva puesta.");
-        cfg.Save();
-        Status("Buscando el servidor…");
-        await Task.Run(() =>
-        {
-            if (p2p) port = tunnel.Join(addr, Progress);
-            Progress("Buscando el servidor…", -1);
-            // La conexión directa tarda unos segundos en establecerse.
-            for (DateTime end = DateTime.UtcNow.AddSeconds(p2p ? 45 : 0); (version = Game.PingVersion(host, port)) == null && DateTime.UtcNow < end; ) Thread.Sleep(1000);
-        });
-        if (version == null)
-        {
-            tunnel.Close();
-            throw new UserError("El servidor de tu amigo no responde.\n\nComprueba que lo tiene encendido y que la dirección es la que te ha pasado.");
-        }
-        var game = await Task.Run(() => { var g = Game.Load(version); g.Install(false, Progress); return g; });
-        StartClient(game, host + ":" + port);
-    }
-
-    async Task PlayHost()
-    {
-        Game game;
-        if (server.Running)
-        {
-            string v = ServerHost.WorldVersion;
-            game = await Task.Run(() => { var g = Game.Load(v); g.Install(true, Progress); return g; });
-        }
-        else
-        {
-            if (!AcceptEula()) return;
-            string version = await PickVersion();
-            game = await Task.Run(() => { var g = Game.Load(version); g.Install(true, Progress); return g; });
-            await StartServer(game);
-        }
-        StartClient(game, "127.0.0.1:" + serverPort);
-    }
-
-    void StartClient(Game game, string addr)
-    {
-        var p = game.Launch(session, addr);
-        client = p;
-        DateTime started = DateTime.Now;
-        p.EnableRaisingEvents = true;
-        p.Exited += (s, e) => UI(() =>
-        {
-            if (!server.Running && client == p) tunnel.Close();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            if (p.ExitCode != 0 && (DateTime.Now - started).TotalSeconds < 90)
-                Status("Minecraft se ha cerrado con un error. Mira game\\logs\\latest.log en «Abrir carpeta».");
-            else Status(server.Running ? "Has salido del juego, pero el servidor sigue encendido para tus amigos." : "");
-            Refresh_();
-        });
-        if (!server.Running) { WindowState = FormWindowState.Minimized; }
-    }
-
-    // ---------- servidor ----------
-
-    bool AcceptEula()
-    {
-#if TEST
-        cfg.eula = true;
-#endif
-        if (cfg.eula) return true;
-        if (!Dialog.Ask(this, "Contrato de Minecraft", "Para alojar una partida hay que aceptar el contrato de usuario de Minecraft (EULA). Puedes leerlo en:\n\nhttps://aka.ms/MinecraftEULA", "Lo acepto", "Ahora no", false)) { Done("Para alojar la partida hace falta aceptar el contrato de Minecraft."); return false; }
-        cfg.eula = true; cfg.Save();
-        return true;
-    }
-
-    /// Última versión, salvo que el mundo ya exista en otra: actualizarlo no tiene vuelta atrás, así que se pregunta.
-    async Task<string> PickVersion()
-    {
-        string latest = await Task.Run(() => Game.LatestId()), current = ServerHost.WorldVersion;
-        if (current == null || current == latest) return latest;
-        if (!Dialog.Ask(this, "Ha salido Minecraft " + latest, "Vuestro mundo está en la " + current + ". Si lo actualizas no se puede volver atrás, aunque antes se guarda una copia.\n\nTambién podéis seguir en la " + current + " y decidirlo otro día.",
-            "Actualizar el mundo", "Seguir en la " + current, true)) return current;
-        Status("Guardando una copia del mundo…");
-        await Task.Run(() => ServerHost.BackupWorld());
-        return latest;
-    }
-
     static readonly char[] Between = { ',', ';', ' ', '\n', '\r', '\t' };
-    List<string> Friends() { return cfg.friends.Split(Between, StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !n.Equals(cfg.offlineName, StringComparison.OrdinalIgnoreCase)).ToList(); }
+    string Allow { get { return Paths.Borrowed ? guests : cfg.friends; } set { if (Paths.Borrowed) guests = value; else { cfg.friends = value; cfg.Save(); } } }
+    List<string> Friends() { return Allow.Split(Between, StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !n.Equals(cfg.offlineName, StringComparison.OrdinalIgnoreCase)).ToList(); }
 
     /// Se pueden pegar varios nombres de golpe, separados como sea.
     async Task AddFriends()
@@ -475,7 +368,7 @@ class MainForm : Form
         var fresh = typed.Where(n => !now.Contains(n, StringComparer.OrdinalIgnoreCase) && !n.Equals(cfg.offlineName, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         friend.Box.Text = "";
         if (fresh.Count == 0) { friendError.Text = typed.Length == 1 ? typed[0] + " ya está en la lista." : "Ya estaban todos en la lista."; return; }
-        cfg.friends = string.Join(", ", now.Concat(fresh)); cfg.Save();
+        Allow = string.Join(", ", now.Concat(fresh));
         await WriteAllowed();
         Done(fresh.Count == 1 ? fresh[0] + " ya puede entrar con ese nombre." : fresh.Count + " amigos añadidos.");
     }
@@ -483,7 +376,7 @@ class MainForm : Form
     async Task RemoveFriend(string name)
     {
         if (server.Online.Contains(name, StringComparer.OrdinalIgnoreCase) && !Dialog.Ask(this, "¿Quitar a " + name + "?", "Está jugando ahora mismo. Si le quitas de la lista, sale de la partida.", "Quitar", "Cancelar", true)) return;
-        cfg.friends = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase))); cfg.Save();
+        Allow = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
         await WriteAllowed();
         Done(name + " ya no puede entrar.");
     }
@@ -496,112 +389,6 @@ class MainForm : Form
         var l = Friends(); string me = session != null ? session.Name : cfg.offlineName;
         if (!string.IsNullOrEmpty(me)) l.Insert(0, me);
         await Task.Run(() => server.WriteWhitelist(l));
-    }
-
-    string shut = ""; // por qué no se puede entrar desde fuera; vacío si se puede
-    async Task StartServer(Game game)
-    {
-        await WriteAllowed();
-        int port = serverPort = cfg.port;
-        string key = await ChooseRoute();
-#if !TEST
-        if (key == null && !await Task.Run(() => Router.FirewallOpen(port)))
-        {
-            Status("Windows va a pedir permiso para abrir el puerto en el firewall…");
-            if (!await Task.Run(() => Router.OpenFirewall(port)))
-                Dialog.Tell(this, "Windows no ha dado permiso", "Es posible que tus amigos no puedan entrar. Tú puedes jugar igualmente, y se volverá a pedir la próxima vez.");
-        }
-#endif
-        log.Clear();
-        string noSkins = await Task.Run(() => server.Start(game, port, session, cfg.uuid, Progress));
-        SetThreadExecutionState(0x80000001); // que el PC no se suspenda con amigos dentro
-        // Si falla la conexión con el exterior, quien aloja puede jugar igual.
-        string result; shut = "";
-        try { result = await Task.Run(() => key != null ? OpenTunnel(key, port) : OpenRouter(port)); }
-        catch (Exception e) { result = shut = "Tus amigos aún no pueden entrar. " + e.Message.Replace("\n", " "); }
-        Done(noSkins == null ? result : result + " Esta vez sin /skin: mira el registro.");
-        Refresh_();
-    }
-
-    /// Decide cómo entran los amigos: devuelve la clave de la conexión directa, o null para abrir el puerto en el router.
-    async Task<string> ChooseRoute()
-    {
-#if TEST
-        if (Environment.GetEnvironmentVariable("HCL_OFFLINE") == "1" && Environment.GetEnvironmentVariable("HCL_P2P") != "1") return null;
-        if (Environment.GetEnvironmentVariable("HCL_P2P") == "1") return P2pKey();
-#endif
-        if (Tunnel.IsAddress(cfg.hostAddress)) return P2pKey(); // la que ya tienen los amigos
-        Status("Comprobando tu conexión…");
-        string ext = null;
-        await Task.Run(() => { router = Router.Find(); publicIp = Router.PublicIp(); if (router.Found) ext = router.ExternalIp(); });
-        // Con CG-NAT la IP del router no es la pública: abrir el puerto no serviría de nada.
-        return router.Found && ext != null && ext == publicIp ? null : P2pKey();
-    }
-
-    string P2pKey()
-    {
-        string key = Auth.Unprotect(cfg.p2p);
-        if (key == null) { key = Tunnel.NewKey(); cfg.p2p = Auth.Protect(key); cfg.Save(); }
-        return key;
-    }
-
-    string Ready(string address, string text)
-    {
-        cfg.hostAddress = address; cfg.Save();
-        return cfg.shared != "" && cfg.shared != address ? "Tu dirección ha cambiado: mándasela otra vez a tus amigos." : text;
-    }
-
-    string OpenTunnel(string key, int port)
-    {
-        return Ready(tunnel.Host(key, port, Progress), "Tus amigos ya pueden entrar con el launcher.");
-    }
-
-    string OpenRouter(int port)
-    {
-#if TEST
-        throw new UserError("Prueba sin conexión con el exterior.");
-#else
-        Progress("Abriendo el puerto en el router…", -1);
-        if (router.Open(port) != null) return OpenTunnel(P2pKey(), port);
-        return Ready(publicIp + ":" + port, "Tus amigos ya pueden entrar con el launcher.");
-#endif
-    }
-
-    async Task StopServer()
-    {
-        if (!server.Running) return;
-        Status("Guardando el mundo y parando el servidor…");
-        var r = router; int port = serverPort;
-        bool ok = await Task.Run(() => { bool x = server.Stop(); tunnel.Close(); if (r != null && r.Found) r.Close(port); return x; });
-        Done(ok ? "El mundo está guardado." : "El servidor tarda en parar. No apagues el PC todavía.");
-    }
-
-    bool resetPending;
-    async void OnDeath(string name)
-    {
-        if (!cfg.autoReset || resetPending || !server.Running) return;
-        resetPending = true;
-        try
-        {
-            while (busy) await Task.Delay(500);
-            if (!server.Running) return;
-            string me = session.Name, addr = Tunnel.IsAddress(Share()) ? "" : Share();
-            await Guard(async () =>
-            {
-                await Task.Run(() => server.Reset(name, me, addr, Progress));
-                Done("Ha muerto " + name + ". Mundo nuevo en marcha; el anterior está en «mundos_anteriores».");
-            });
-        }
-        finally { resetPending = false; }
-    }
-
-    async Task NewWorld()
-    {
-        if (!Dialog.Ask(this, "¿Empezar otro mundo?", (server.Running ? "Se para el servidor y sale todo el mundo. " : "") + "El mundo actual no se borra: se guarda en la carpeta «mundos_anteriores».", "Empezar otro", "Seguir en este", true)) return;
-        await StopServer();
-        if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
-        await Task.Run(() => ServerHost.ArchiveWorld());
-        Done("Pulsa JUGAR para crear el mundo nuevo.");
     }
 
     async Task MakeInvite()
@@ -618,15 +405,16 @@ class MainForm : Form
         if (closing) return;
         if (!server.Running)
         {
-            bool cut = joinTab.Checked && Tunnel.IsAddress(cfg.address) && client != null && !client.HasExited;
+            bool cut = (party.Guest || plain != null) && client != null && !client.HasExited;
             if (cut && e.CloseReason != CloseReason.WindowsShutDown && !Dialog.Ask(this, "¿Cerrar el launcher?", "Estás jugando a través de él: si lo cierras, se corta tu conexión con la partida.", "Cerrar", "Seguir jugando", true)) { e.Cancel = true; return; }
             return;
         }
-        if (e.CloseReason == CloseReason.WindowsShutDown) { server.Stop(); tunnel.Close(); return; }
+        if (e.CloseReason == CloseReason.WindowsShutDown) { party.Drop(); tunnel.Close(); server.Stop(); return; } // sin despedida: los amigos siguen
         e.Cancel = true;
         if (busy) return;
         if (!Dialog.Ask(this, "¿Cerrar y apagar el servidor?", (server.Online.Length > 0 ? "Hay gente jugando y saldrá de la partida. " : "") + "El mundo se guarda antes de cerrar.", "Guardar y cerrar", "Dejarlo abierto", true)) return;
-        await Guard(StopServer);
+        string to = AskHandover();
+        await Guard(() => StopServer(to));
         if (!server.Running) { closing = true; Close(); }
     }
 }

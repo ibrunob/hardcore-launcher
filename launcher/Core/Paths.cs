@@ -10,7 +10,13 @@ static class Paths
     // Fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede corromper.
     public static readonly string Root = GetRoot();
     public static string Game { get { return Dir("game"); } }
-    public static string Server { get { return Dir("server"); } }
+    /// La partida propia va en «server». Si toca seguir la de un amigo va en otra carpeta, para no mezclarla con la de uno.
+    public static bool Borrowed;
+    static string Slot { get { return Borrowed ? "-amigo" : ""; } }
+    public static string Server { get { return Dir("server" + Slot); } }
+    public static string InServer(params string[] parts) { return Dir(new[] { "server" + Slot }.Concat(parts).ToArray()); }
+    public static string Past { get { return Dir("mundos_anteriores" + Slot); } }
+    public static string Deaths { get { return Path.Combine(Dir(), "muertes" + Slot + ".json"); } }
     public static string World { get { return Path.Combine(Server, WorldName); } }
 
     // Cada mundo va en su carpeta: el siguiente se crea mientras el anterior sigue abierto.

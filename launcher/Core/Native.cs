@@ -24,6 +24,10 @@ static class Native
         return j;
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string link, string file, IntPtr security);
+    /// El mismo archivo con otro nombre, sin ocupar más. False si el disco no lo admite.
+    public static bool HardLink(string file, string link) { return CreateHardLink(link, file, IntPtr.Zero); }
+
     /// Windows cierra ese proceso en cuanto desaparezca el launcher, sea como sea.
     public static void DieWithMe(Process p) { try { AssignProcessToJobObject(job, p.Handle); } catch (InvalidOperationException) { } }
 
