@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -47,13 +48,13 @@ class Game
         progress("Comprobando archivos…", -1);
         InstallJava(progress);
 
-        var jobs = new List<FileJob> { new FileJob(json.At("downloads", "client"), ClientJar) };
+        var jobs = new List<FileJob> { Untouched(new FileJob(json.At("downloads", "client"), ClientJar)) };
         if (server) jobs.Add(new FileJob(json.At("downloads", "server"), ServerJar));
         foreach (object lib in Libraries()) jobs.Add(new FileJob(lib, LibPath(lib)));
         Net.DownloadAll(jobs, "Minecraft " + Id, progress);
 
         object idx = json.At("assetIndex");
-        var idxJob = new FileJob(idx, Path.Combine(Paths.Dir("assets", "indexes"), idx.Str("id") + ".json"));
+        var idxJob = Untouched(new FileJob(idx, Path.Combine(Paths.Dir("assets", "indexes"), idx.Str("id") + ".json")));
         Net.DownloadAll(new[] { idxJob }, "Recursos", progress);
         string objects = Paths.Dir("assets", "objects");
         Net.DownloadAll(Json.Parse(File.ReadAllText(idxJob.Path)).Map("objects").Values.Select(o =>
@@ -118,6 +119,7 @@ class Game
         string natives = Paths.Dir("versions", Id, "natives");
         foreach (string d in new[] { "java", "jna", "lwjgl", "netty" }) Directory.CreateDirectory(Path.Combine(natives, d));
         WriteFirstOptions();
+        string noPacks = LockPacks();
 
         var vars = new Dictionary<string, string>
         {
@@ -132,12 +134,39 @@ class Game
             .Concat(Args(json.Arr("arguments", "jvm")))
             .Concat(new[] { json.Str("mainClass") })
             .Concat(Args(json.Arr("arguments", "game")))
+            .Concat(new[] { "--resourcePackDir", noPacks })
             .Select(a => vars.Aggregate(a, (x, kv) => x.Replace("${" + kv.Key + "}", kv.Value)));
 
         return Process.Start(new ProcessStartInfo(Java(true), string.Join(" ", args.Select(Quote)))
         {
             WorkingDirectory = Paths.Game, UseShellExecute = false
         });
+    }
+
+    static FileStream packLock;
+    /// Sin resource packs, que con uno de rayos X se ven los diamantes. Al juego se le da un archivo como carpeta de packs:
+    /// no puede leer ni guardar ninguno, y su botón de abrir la carpeta enseña el aviso. Mientras el launcher esté abierto
+    /// nadie puede borrar el archivo para poner una carpeta en su sitio.
+    static string LockPacks()
+    {
+        string f = Path.Combine(Paths.Game, "sin resource packs.txt");
+        if (packLock != null) return f;
+        if (Directory.Exists(f)) throw new UserError("Borra la carpeta «" + f + "» para poder jugar.");
+        if (!File.Exists(f)) File.WriteAllText(f, "En esta partida no se pueden usar resource packs, para que nadie vea a través de los bloques.\r\n", Encoding.UTF8);
+        packLock = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return f;
+    }
+
+    /// Las texturas también se pueden cambiar dentro del propio juego: si el archivo no es el de Mojang, se vuelve a descargar.
+    static FileJob Untouched(FileJob j)
+    {
+        if (!Net.Have(j)) return j;
+        string hash;
+        using (var sha = SHA1.Create())
+        using (var f = new FileStream(j.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            hash = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+        if (hash != j.Sha1) File.Delete(j.Path);
+        return j;
     }
 
     /// Evita las pantallas de bienvenida para que entre directo al servidor.
