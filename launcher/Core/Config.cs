@@ -1,0 +1,34 @@
+using System.IO;
+using System.Web.Script.Serialization;
+
+class Config
+{
+    public string mode = "host";
+    public string address = "";
+    public string embedded = "";
+    public string friends = "";
+    public int port = 25565;
+    public string shared = "";      // última dirección enviada a los amigos
+    public string hostAddress = ""; // dirección con la que se entra a este servidor
+    public string p2p = "";         // clave cifrada de la conexión directa; de ella sale la dirección
+    public string account = "";    // nombre de la última cuenta Microsoft, solo para rellenar el nombre
+    public string uuid = "";       // identificador real de la cuenta antigua, para conservar sus datos
+    public string offlineName = ""; // nombre con el que se juega
+    public bool eula;
+    public bool autoReset = true;  // empezar otro mundo cuando muere alguien
+
+    static string FilePath { get { return Path.Combine(Paths.Dir(), "config.json"); } }
+
+    public static Config Load()
+    {
+        try { return new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config(); }
+        catch { return new Config(); }
+    }
+    public void Save()
+    {
+        string tmp = FilePath + ".tmp";
+        File.WriteAllText(tmp, Json.Write(this));
+        File.Delete(FilePath);
+        File.Move(tmp, FilePath);
+    }
+}

@@ -2,89 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Hardcore Launcher")]
-[assembly: AssemblyProduct("Hardcore Launcher")]
-[assembly: AssemblyVersion("1.0.0.0")]
-
-static class Program
-{
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-
-    [STAThread]
-    static void Main()
-    {
-        bool first = true;
-#if !TEST
-        var mutex = new Mutex(true, "HardcoreLauncher-single", out first);
-#endif
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        if (!first)
-        {
-            IntPtr open = FindWindow(null, MainForm.Title);
-            if (open != IntPtr.Zero) { ShowWindow(open, 9); SetForegroundWindow(open); }
-            return;
-        }
-        Net.Init();
-        Application.Run(new MainForm());
-#if !TEST
-        GC.KeepAlive(mutex);
-#endif
-    }
-}
-
-/// La dirección del anfitrión viaja pegada al final del .exe que se manda a los amigos.
-static class Invite
-{
-    const string Mark = "\n#HCL-SERVER:";
-
-    static int Find(byte[] b)
-    {
-        string tail = Encoding.ASCII.GetString(b, Math.Max(0, b.Length - 300), Math.Min(300, b.Length));
-        int i = tail.LastIndexOf(Mark, StringComparison.Ordinal);
-        return i < 0 ? -1 : Math.Max(0, b.Length - 300) + i;
-    }
-    public static string Read()
-    {
-        try
-        {
-            byte[] b = File.ReadAllBytes(Application.ExecutablePath);
-            int i = Find(b);
-            return i < 0 ? "" : Encoding.ASCII.GetString(b, i + Mark.Length, b.Length - i - Mark.Length).Trim();
-        }
-        catch { return ""; }
-    }
-    public static string Create(string address)
-    {
-        byte[] b = File.ReadAllBytes(Application.ExecutablePath);
-        int i = Find(b);
-        string zip = Path.Combine(Paths.Dir("invitacion"), "Minecraft Hardcore.zip");
-        File.Delete(zip);
-        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
-        using (var s = z.CreateEntry("Minecraft Hardcore.exe").Open())
-        {
-            s.Write(b, 0, i < 0 ? b.Length : i);
-            byte[] m = Encoding.ASCII.GetBytes(Mark + address);
-            s.Write(m, 0, m.Length);
-        }
-        return zip;
-    }
-}
-
+/// La ventana principal.
 class MainForm : Form
 {
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
@@ -99,7 +25,7 @@ class MainForm : Form
     int serverPort;
     bool busy, closing;
 
-    public const string Title = "Minecraft Hardcore";
+    public const string Title = "Hardcore Launcher";
 
     readonly Scene scene = new Scene();
     readonly Segment hostTab = new Segment("Alojar partida"), joinTab = new Segment("Unirme a un amigo");

@@ -93,7 +93,7 @@ class Router
         try
         {
             var r = Soap("AddPortMapping", "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + port + "</NewExternalPort><NewProtocol>TCP</NewProtocol><NewInternalPort>"
-                + port + "</NewInternalPort><NewInternalClient>" + LocalIp + "</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Minecraft Hardcore</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>");
+                + port + "</NewInternalPort><NewInternalClient>" + LocalIp + "</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Hardcore Launcher</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>");
             if (r.Status == 200) return null;
             var m = Regex.Match(r.Body, @"<errorCode>(\d+)");
             return m.Success ? (m.Groups[1].Value == "718" ? "otro equipo ya usa ese puerto" : "error " + m.Groups[1].Value) : "error " + r.Status;

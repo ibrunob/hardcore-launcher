@@ -1,6 +1,6 @@
 # Compila el launcher con el compilador de C# que ya trae Windows.
 # Uso: powershell -ExecutionPolicy Bypass -File build.ps1
-param([string]$Out = "$PSScriptRoot\Minecraft Hardcore.exe", [string]$Define = "")
+param([string]$Out = "$PSScriptRoot\dist\Hardcore Launcher.exe", [string]$Define = "")
 $ErrorActionPreference = 'Stop'
 
 # Icono: el corazon de 7x7 dibujado a 256 px
@@ -21,9 +21,11 @@ $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]1)
 $w.Write([byte[]](0, 0, 0, 0)); $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png.Length); $w.Write([uint32]22)
 $w.Write($png.ToArray()); $w.Close()
 
-$opts = '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', "/win32icon:$ico", "/win32manifest:$PSScriptRoot\src\app.manifest", "/out:$Out",
-    '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', "/resource:$PSScriptRoot\src\mod\tabheads.jar,tabheads.jar", "/resource:$PSScriptRoot\src\mod\replay.jar,replay.jar"
+$opts = '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', "/win32icon:$ico", "/win32manifest:$PSScriptRoot\launcher\app.manifest", "/out:$Out",
+    '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', "/resource:$PSScriptRoot\mods\tabheads.jar,tabheads.jar", "/resource:$PSScriptRoot\mods\replay.jar,replay.jar"
 if ($Define) { $opts += "/define:$Define" }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" $opts "$PSScriptRoot\src\*.cs"
+$src = Get-ChildItem -Recurse "$PSScriptRoot\launcher" -Filter *.cs | ForEach-Object FullName
+New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" $opts $src
 if ($LASTEXITCODE) { throw 'No ha compilado' }
 Write-Host "Creado: $Out"

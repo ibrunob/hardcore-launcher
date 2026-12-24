@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,102 +7,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
-
-/// Error con un mensaje pensado para enseñárselo tal cual al jugador.
-class UserError : Exception { public UserError(string m) : base(m) { } }
-
-static class Paths
-{
-    // Fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede corromper.
-    public static readonly string Root = GetRoot();
-    public static string Game { get { return Dir("game"); } }
-    public static string Server { get { return Dir("server"); } }
-    public static string World { get { return Path.Combine(Server, WorldName); } }
-
-    // Cada mundo va en su carpeta: el siguiente se crea mientras el anterior sigue abierto.
-    static string WorldFile { get { return Path.Combine(Server, "mundo.txt"); } }
-    public static string WorldName
-    {
-        get { try { string n = File.ReadAllText(WorldFile).Trim(); return n == "" ? "world" : n; } catch (IOException) { return "world"; } }
-        set { File.WriteAllText(WorldFile, value); }
-    }
-
-    static string GetRoot()
-    {
-#if TEST
-        return Environment.GetEnvironmentVariable("HCL_HOME");
-#else
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HardcoreLauncher");
-#endif
-    }
-
-    public static string Dir(params string[] parts)
-    {
-        string p = Path.Combine(new[] { Root }.Concat(parts).ToArray());
-        Directory.CreateDirectory(p);
-        return p;
-    }
-}
-
-static class Json
-{
-    static JavaScriptSerializer S() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
-    public static object Parse(string s) { return S().DeserializeObject(s); }
-    public static string Write(object o) { return S().Serialize(o); }
-
-    public static object At(this object o, params string[] path)
-    {
-        foreach (string key in path)
-        {
-            var d = o as Dictionary<string, object>;
-            if (d == null || !d.TryGetValue(key, out o)) return null;
-        }
-        return o;
-    }
-    public static string Str(this object o, params string[] path)
-    {
-        object v = o.At(path);
-        return v == null ? null : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
-    }
-    public static object[] Arr(this object o, params string[] path) { return o.At(path) as object[] ?? new object[0]; }
-    public static Dictionary<string, object> Map(this object o, params string[] path)
-    {
-        return o.At(path) as Dictionary<string, object> ?? new Dictionary<string, object>();
-    }
-}
-
-class Config
-{
-    public string mode = "host";
-    public string address = "";
-    public string embedded = "";
-    public string friends = "";
-    public int port = 25565;
-    public string shared = "";      // última dirección enviada a los amigos
-    public string hostAddress = ""; // dirección con la que se entra a este servidor
-    public string p2p = "";         // clave cifrada de la conexión directa; de ella sale la dirección
-    public string account = "";    // nombre de la última cuenta Microsoft, solo para rellenar el nombre
-    public string uuid = "";       // identificador real de la cuenta antigua, para conservar sus datos
-    public string offlineName = ""; // nombre con el que se juega
-    public bool eula;
-    public bool autoReset = true;  // empezar otro mundo cuando muere alguien
-
-    static string FilePath { get { return Path.Combine(Paths.Dir(), "config.json"); } }
-
-    public static Config Load()
-    {
-        try { return new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config(); }
-        catch { return new Config(); }
-    }
-    public void Save()
-    {
-        string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, Json.Write(this));
-        File.Delete(FilePath);
-        File.Move(tmp, FilePath);
-    }
-}
 
 class Response { public int Status; public string Body; public object Json { get { try { return global::Json.Parse(Body); } catch { return null; } } } }
 
