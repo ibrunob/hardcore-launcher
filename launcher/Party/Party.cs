@@ -72,6 +72,15 @@ partial class Party
         }
     }
 
+    /// Alguien ya no juega: que no pueda reclamar la partida más adelante.
+    public void Forget(string name)
+    {
+        var live = Hosting ? Info : Live(); var seen = Recall(live.id);
+        Drop(live, name); live.Save(LiveFile);
+        if (seen != null) { Drop(seen, name); seen.Save(InfoFile(seen.id)); }
+    }
+    static void Drop(PartyInfo p, string name) { lock (p) p.known = p.known.Where(f => !f.name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList(); }
+
     // ---------- lo que preguntan los demás launchers ----------
 
     void Visit(Wire w)

@@ -11,15 +11,20 @@ partial class Party
     class Link
     {
         public string Name, Address, Have = "", World = "", Way = ""; public int Ms;
-        public bool Backup, Left; public volatile bool Holding;
+        public bool Backup, Owner, Left; public volatile bool Holding;
     }
     readonly List<Link> links = new List<Link>(); // por orden de llegada
     volatile bool hold;
     volatile string farewell, heir;
+    List<Friend> last; // los que podían seguirla en el momento de despedirse
+    DateTime since;    // cuándo se empezó a llevar
     DateTime missing = DateTime.MinValue; // cuándo se cortó con alguien sin despedirse
 
     /// Quién puede entrar, contando a quien la lleva.
     public Func<List<string>> Friends = () => new List<string>();
+    /// Se ha cortado con todos los amigos a la vez y alguno podría estar siguiendo la partida.
+    public bool Alone { get; private set; }
+    public Action CutOff = () => { };
     /// La partida ya la lleva otro: hay que dejar la de aquí e ir a la suya.
     public Action<Answer> Outranked = a => { };
 
@@ -35,7 +40,7 @@ partial class Party
     {
         object me = session = new object();
         lock (links) links.Clear();
-        hold = false; farewell = heir = null; missing = DateTime.MinValue;
+        hold = false; Alone = false; farewell = heir = null; last = null; since = DateTime.UtcNow; missing = DateTime.MinValue;
         Info.host = Name; Info.address = Address; Info.open = false;
         Info.Remember(Name, Address);
         Info.Save(LiveFile); Info.Save(InfoFile(Info.id));
@@ -55,10 +60,12 @@ partial class Party
         lock (links) { var l = links.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); return l == null || l.Way == "" ? "" : l.Way + ", " + l.Ms + " ms"; }
     }
 
+    /// Quiénes pueden seguirla, por orden: primero el dueño de la partida y luego según llegaron.
     List<Friend> Heirs()
     {
+        var fixedList = last; if (fixedList != null) return fixedList;
         string mark = Info.epoch + "-", world = Paths.WorldName;
-        lock (links) return links.Where(l => l.Backup && l.Have.StartsWith(mark) && l.World == world).Select(l => new Friend { name = l.Name, address = l.Address }).ToList();
+        lock (links) return links.Where(l => l.Backup && l.Have.StartsWith(mark) && l.World == world).OrderBy(l => l.Owner ? 0 : 1).Select(l => new Friend { name = l.Name, address = l.Address }).ToList();
     }
 
     /// Un amigo conectado: pregunta cada segundo y se le contesta cómo va todo.
@@ -67,7 +74,7 @@ partial class Party
         object me = session;
         var l = new Link { Name = who, Address = q.Str("address") ?? "" };
         if (Info.Remember(who, l.Address)) { Info.Save(LiveFile); Info.Save(InfoFile(Info.id)); }
-        lock (links) { links.RemoveAll(x => x.Name == who); links.Add(l); if (links.All(x => !x.Left)) missing = DateTime.MinValue; }
+        lock (links) { links.RemoveAll(x => x.Name == who); links.Add(l); missing = DateTime.MinValue; }
         Changed();
         try
         {
@@ -76,7 +83,7 @@ partial class Party
                 object m = w.Read();
                 if (session != me) return; // caído: que se note
                 if (m.Str("leave") == "True") { l.Left = true; return; }
-                l.Backup = m.Str("backup") == "True" && Tunnel.IsAddress(l.Address); l.Have = m.Str("have") ?? ""; l.World = m.Str("world") ?? "";
+                l.Backup = m.Str("backup") == "True" && Tunnel.IsAddress(l.Address); l.Owner = m.Str("owner") == "True"; l.Have = m.Str("have") ?? ""; l.World = m.Str("world") ?? "";
                 l.Way = m.Str("way") == "directa" ? "directa" : m.Str("way") == "por relé" ? "por relé" : ""; int.TryParse(m.Str("ms"), out l.Ms);
                 string bye = farewell; bool h = hold; var c = LastCopy;
                 List<Friend> known; lock (Info) known = Info.known;
@@ -139,8 +146,12 @@ partial class Party
         {
             for (; session == me; Thread.Sleep(3000))
             {
-                if (missing == DateTime.MinValue || (DateTime.UtcNow - missing).TotalMinutes > 15) continue;
-                var a = Look(peers, 5000).Where(x => (x.Hosting || x.Starting) && x.Epoch > Info.epoch).OrderByDescending(x => x.Epoch).FirstOrDefault();
+                bool none; lock (links) none = links.Count == 0;
+                bool alone = Hosting && Info.open && none && missing != DateTime.MinValue && (DateTime.UtcNow - missing).TotalSeconds > 5;
+                if (alone != Alone) { Alone = alone; if (alone) CutOff(); Changed(); }
+                bool cut = missing != DateTime.MinValue && (DateTime.UtcNow - missing).TotalMinutes < 15;
+                if (!cut && (DateTime.UtcNow - since).TotalMinutes > 3) continue; // al principio también, por si dos la han encendido a la vez
+                var a = Look(peers, 5000).Where(x => (x.Hosting || x.Starting) && (x.Epoch > Info.epoch || (x.Epoch == Info.epoch && string.CompareOrdinal(x.Name, Name) < 0))).OrderByDescending(x => x.Epoch).FirstOrDefault();
                 if (a == null || !a.Hosting || session != me) continue;
                 peers.Remove(a.Peer.Address);
                 Outranked(a);
@@ -185,7 +196,7 @@ partial class Party
     public void EndHost(string to)
     {
         if (!Hosting) return;
-        heir = to; farewell = to == null ? "bye" : "go";
+        last = Heirs(); heir = to; farewell = to == null ? "bye" : "go";
         for (int i = 0; i < 40; i++) { lock (links) if (links.Count == 0) break; Thread.Sleep(100); }
         session = new object(); state = "idle";
         Info.open = to != null; // si sigue en otro PC, la próxima vez hay que ir a buscarla
@@ -201,7 +212,7 @@ partial class Party
     {
         if (!Hosting) return;
         bool followed = NextHost != null;
-        object me = session = new object(); state = "idle"; missing = DateTime.UtcNow;
+        object me = session = new object(); state = "idle"; missing = since = DateTime.UtcNow;
         if (followed) Proxy.Spawn(() => Watch(me));
         Changed();
     }

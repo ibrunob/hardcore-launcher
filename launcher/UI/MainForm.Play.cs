@@ -43,6 +43,13 @@ partial class MainForm
             if (party.Guest || server.Running || relay == null) return;
             relay.Close(); relay = null; server.Use(false); Refresh_();
         });
+        party.CutOff = () =>
+        {
+            string me = cfg.offlineName;
+            server.Command("title " + me + " times 10 120 20");
+            server.Command("title " + me + " subtitle " + Deaths.Text("Puede que la partida siga sin ti en otro PC", "white"));
+            server.Command("title " + me + " title " + Deaths.Text("Sin conexión con tus amigos", "red"));
+        };
         party.Outranked = a => UI(async () =>
         {
             while (busy) await Task.Delay(200);
@@ -124,7 +131,8 @@ partial class MainForm
         }
         var mine = before != null && cfg.backup == "yes" ? party.Store(before.id).Latest : null;
         if (mine == null) throw new UserError("La partida de tu amigo no responde.\n\nComprueba que la tiene encendida y que la dirección es la que te ha pasado.");
-        if (!Dialog.Ask(this, before.host + " no tiene la partida encendida", "Tienes una copia del mundo de " + Ago(Copy.Epoch.AddSeconds(mine.taken).ToLocalTime()) + " y puedes encenderla tú para los demás.\n\nCuando " + before.host + " quiera volver a llevarla, deja tu launcher abierto: recogerá lo que hayáis avanzado.",
+        string owner = before.known.Where(f => f.address == addr).Select(f => f.name).FirstOrDefault() ?? "Tu amigo";
+        if (!Dialog.Ask(this, owner + " no tiene la partida encendida", "Tienes una copia del mundo de " + Ago(Copy.Epoch.AddSeconds(mine.taken).ToLocalTime()) + " y puedes encenderla tú para los demás.\n\nCuando " + (owner == "Tu amigo" ? "tu amigo" : owner) + " quiera volver a llevarla, deja tu launcher abierto: recogerá lo que hayáis avanzado.",
             "Encenderla aquí", "Ahora no", true)) return;
         await Standby();
         if (!party.CanHost) throw new UserError("No se ha podido preparar tu conexión.\n\nComprueba tu internet y prueba otra vez.");
@@ -494,7 +502,7 @@ partial class MainForm
             if (r != null && r.Found) r.Close(port);
             return true;
         });
-        if (ok) { server.Use(false); if (relay != null && to != null) { relay.Close(); relay = null; } }
+        if (ok) { server.Use(false); if (relay != null) { relay.Close(); relay = null; } }
         Done(!ok ? "El servidor tarda en parar. No apagues el PC todavía." : to != null ? "La partida sigue en el PC de " + to + "." : "El mundo está guardado.");
         if (ok && !closing) Standby().ContinueWith(t => { });
     }

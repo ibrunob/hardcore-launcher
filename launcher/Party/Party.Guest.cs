@@ -11,7 +11,7 @@ partial class Party
     Peer peer; Relay relay;
     volatile bool searching, leaving; int pulling;
     DateTime heard;
-    List<Friend> heirs = new List<Friend>(); string world = "";
+    List<Friend> heirs = new List<Friend>(); string world = "", chosen = ""; // a quién le ha dejado la partida quien la llevaba
 
     /// Quién lleva la partida, cómo se llega a él y qué está pasando, para enseñarlo.
     public string HostName { get { return Info.host; } }
@@ -113,7 +113,7 @@ partial class Party
                 {
                     if (leaving || session != me) { w.Send(new { leave = true }); return "left"; }
                     var clock = Stopwatch.StartNew(); Copy c = s.Latest;
-                    w.Send(new { backup = CanHost, have = c == null ? "" : c.Key, world = c == null ? "" : c.world, way = Way, ms = Ms });
+                    w.Send(new { backup = CanHost, owner = Info.id == OwnId, have = c == null ? "" : c.Key, world = c == null ? "" : c.world, way = Way, ms = Ms });
                     object r = w.Read(); string t = r.Str("t");
                     if (t == "no") return "no";
                     Ms = (int)clock.ElapsedMilliseconds; heard = DateTime.UtcNow;
@@ -128,7 +128,7 @@ partial class Party
                         Info.epoch = epoch; if (known.Count > 0) Info.known = known;
                     }
                     if (changed) { Info.Save(InfoFile(Info.id)); changed = false; }
-                    if (t == "go") { heirs = heirs.Where(h => h.name == r.Str("to")).Concat(heirs.Where(h => h.name != r.Str("to"))).ToList(); return "go"; }
+                    if (t == "go") { chosen = r.Str("to"); return "go"; }
                     if (t == "bye") return "bye";
                     if (r.Str("hold") == "True") relay.Hold();
                     long ce = long.Parse(r.Str("copyEpoch")); int cs = int.Parse(r.Str("copySeq"));
@@ -165,9 +165,10 @@ partial class Party
         var peers = new Dictionary<string, Peer>(); peers[peer.Address] = peer;
         string old = Info.host; relay.Hold();
         if (!agreed) relay.MoveAll();
-        Say(agreed ? old + " deja la partida a " + (heirs.Count > 0 ? heirs[0].name : "otro") + "…" : "El PC de " + old + " no contesta. Buscando quién sigue la partida…");
+        Say(agreed ? (chosen == Name ? old + " te deja la partida…" : old + " deja la partida a " + chosen + "…") : "El PC de " + old + " no contesta. Buscando quién sigue la partida…");
         var mine = Store(Info.id).Latest;
         bool able = CanHost && mine != null && mine.epoch == Info.epoch && mine.world == world;
+        if (agreed) heirs = heirs.OrderBy(h => h.name == chosen ? 0 : 1).ToList();
         int place = heirs.FindIndex(h => h.address == Address); if (place < 0) place = able ? heirs.Count : int.MaxValue;
         Peer next = null;
         try
@@ -194,7 +195,7 @@ partial class Party
                 // Primero quien va delante, si contesta; pero sin esperarle para siempre.
                 int ahead = heirs.Take(Math.Min(place, heirs.Count)).Count(h => all.Any(a => a.Peer.Address == h.address));
                 if (ahead > 0 && round < 12 * ahead) continue;
-                if (place > 0 && round < (agreed ? 6 : 2)) continue;
+                if (place > 0 && (DateTime.UtcNow - start).TotalSeconds < (agreed ? 60 : 6)) continue;
                 if (!Net.Online()) { Say("Este PC se ha quedado sin internet. Reintentando…"); continue; }
                 Say("La partida sigue en tu PC. Encendiéndola…");
                 Copy c = Store(Info.id).Latest; long epoch = Math.Max(Copy.Now, Info.epoch + 1);

@@ -201,8 +201,11 @@ partial class MainForm : Form
         else if (run)
         {
             int n = server.Online.Length; c = Theme.Green;
+            if (party.Alone) { a = "Se ha cortado con tus amigos"; b = "Puede que la partida siga en otro PC. Si es así, lo que hagas ahora se perderá al volver la conexión."; c = Theme.Amber; }
+            else {
             a = "Servidor encendido, " + (n == 0 ? "sin nadie dentro" : n == 1 ? "1 jugador dentro" : n + " jugadores dentro");
             b = note != "" ? note : shut != "" ? shut : party.NextHost != null ? "Si este PC se cae, la partida sigue en el de " + party.NextHost + ". Última copia: " + CopyAge() + "." : "Tus amigos pueden entrar mientras este launcher siga abierto.";
+            }
         }
         else if (party.Guest && party.Trouble != "") { a = party.Trouble; b = "No cierres Minecraft: volverás a entrar solo."; c = Theme.Amber; }
         else if (party.Guest)
@@ -210,6 +213,7 @@ partial class MainForm : Form
             a = "Jugando en el PC de " + party.HostName; c = Theme.Green;
             b = (party.Way == "" ? "" : "Conexión " + party.Way + ", " + party.Ms + " ms. ") + (party.Copying >= 0 ? "Trayendo la copia del mundo: " + (int)(party.Copying * 100) + " %." : note != "" ? note : party.CanHost && party.LastCopy != null ? "Copia del mundo: " + CopyAge() + "." : "Deja el launcher abierto hasta que termines.");
         }
+        else if (playing && !host && plain == null && relay == null) { a = "La partida ha terminado"; b = (note + " Cierra Minecraft para volver a entrar.").Trim(); c = Theme.Dim; }
         else if (playing && host) { a = "Servidor apagado"; b = (note + " Cierra Minecraft para poder encenderlo otra vez.").Trim(); c = Theme.Dim; }
         else if (playing) { a = "Jugando"; b = note != "" ? note : "Deja el launcher abierto hasta que termines."; c = Theme.Green; }
         else
@@ -378,6 +382,7 @@ partial class MainForm : Form
         if (server.Online.Contains(name, StringComparer.OrdinalIgnoreCase) && !Dialog.Ask(this, "¿Quitar a " + name + "?", "Está jugando ahora mismo. Si le quitas de la lista, sale de la partida.", "Quitar", "Cancelar", true)) return;
         Allow = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
         await WriteAllowed();
+        party.Forget(name);
         Done(name + " ya no puede entrar.");
     }
 
