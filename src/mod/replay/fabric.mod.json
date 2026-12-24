@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "hcl-replay",
+  "version": "1.0.0",
+  "name": "Repetición de las muertes",
+  "environment": "server",
+  "entrypoints": { "main": ["hcl.replay.ReplayMod"] },
+  "mixins": ["hcl-replay.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "fabric-api": "*" }
+}

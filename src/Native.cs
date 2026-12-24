@@ -1,0 +1,32 @@
+using System;
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+
+/// Lo que .NET no trae para que un cierre brusco del launcher no deje nada a medias.
+static class Native
+{
+    [DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr security, string name);
+    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int type, ref Limits info, int size);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION en 64 bits; solo interesa LimitFlags.
+    [StructLayout(LayoutKind.Explicit, Size = 144)]
+    struct Limits { [FieldOffset(16)] public uint Flags; }
+
+    static readonly IntPtr job = NewJob();
+    static IntPtr NewJob()
+    {
+        IntPtr j = CreateJobObject(IntPtr.Zero, null);
+        var l = new Limits { Flags = 0x2000 }; // KILL_ON_JOB_CLOSE
+        SetInformationJobObject(j, 9, ref l, Marshal.SizeOf(l));
+        return j;
+    }
+
+    /// Windows cierra ese proceso en cuanto desaparezca el launcher, sea como sea.
+    public static void DieWithMe(Process p) { try { AssignProcessToJobObject(job, p.Handle); } catch (InvalidOperationException) { } }
+
+    /// Sin esto, los programas que abre el launcher heredan la conexión y mantienen ocupado el puerto.
+    public static void Private(Socket s) { SetHandleInformation(s.Handle, 1, 0); }
+}

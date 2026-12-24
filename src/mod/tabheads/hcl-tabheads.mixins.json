@@ -1,0 +1,6 @@
+{
+  "required": false,
+  "package": "hcl.tabheads",
+  "compatibilityLevel": "JAVA_21",
+  "server": ["TabHeadsMixin"]
+}

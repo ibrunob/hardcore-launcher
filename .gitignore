@@ -1,0 +1,4 @@
+# Lo que sale de compilar
+dist/
+*.exe
+*.tmp

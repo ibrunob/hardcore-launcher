@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "hcl-tabheads",
+  "version": "1.0.0",
+  "name": "Cabezas en la lista de jugadores",
+  "environment": "server",
+  "mixins": ["hcl-tabheads.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0" }
+}

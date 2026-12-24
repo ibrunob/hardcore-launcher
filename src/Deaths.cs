@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+/// Marcador de muertes en el lateral y corazones en la lista de jugadores (Tab).
+/// Usa el marcador normal de Minecraft, pero la cuenta se guarda aquí porque el mundo se reinicia.
+class Deaths
+{
+    const string Title = "\u2620 Muertes";
+    readonly Dictionary<string, int> count = new Dictionary<string, int>();
+    readonly HashSet<string> seen = new HashSet<string>();
+
+    public event Action<string> Died = delegate { };
+
+    static string FilePath { get { return Path.Combine(Paths.Dir(), "muertes.json"); } }
+
+    public Deaths()
+    {
+        try { foreach (var kv in Json.Parse(File.ReadAllText(FilePath)).Map()) if (Auth.ValidName(kv.Key)) count[kv.Key] = Convert.ToInt32(kv.Value); }
+        catch (Exception) { }
+    }
+
+    public int Of(string name) { int n; lock (count) return count.TryGetValue(name, out n) ? n : 0; }
+    public int Total { get { lock (count) return count.Values.Sum(); } }
+
+    /// Al arrancar un mundo, nuevo o no.
+    public void Setup(Action<string> command)
+    {
+        command("scoreboard objectives add muertes deathCount " + Text(Title, "red"));
+        command("scoreboard objectives setdisplay sidebar muertes");
+        command("scoreboard objectives add vidas health " + Text("Vidas", "red"));
+        command("scoreboard objectives modify vidas rendertype hearts");
+        command("scoreboard objectives setdisplay list vidas");
+        lock (count) foreach (var kv in count) command("scoreboard players set " + kv.Key + " muertes " + kv.Value);
+    }
+
+    /// Texto de Minecraft en ASCII, para que la consola del servidor no estropee tildes ni símbolos.
+    public static string Text(string text, string color)
+    {
+        return Skins.Escape(Json.Write(new { text = text, color = color, bold = true }));
+    }
+
+    /// Recibe cada línea del servidor. True si es la respuesta a uno de estos comandos y no hay que enseñarla.
+    public bool Read(string line, Action<string> command)
+    {
+        line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: (System chat: )?", "");
+        var m = Regex.Match(line, @"^(\w{3,16}) has (\d+) \[" + Title + @"\]$");
+        if (m.Success) { Update(m.Groups[1].Value, int.Parse(m.Groups[2].Value)); return true; }
+        if (Regex.IsMatch(line, @"^[A-Z][^<>]*\[(" + Title + @"|Vidas)\]|^An objective already exists|^Nothing changed\.")) return true;
+
+        m = Regex.Match(line, @"^(\w{3,16}) (\(formerly known as \w+\) )?joined the game$");
+        if (m.Success)
+        {
+            lock (seen) seen.Add(m.Groups[1].Value);
+            command("scoreboard players add " + m.Groups[1].Value + " muertes 0"); // que salga también quien lleva cero
+            return false;
+        }
+        // Los mensajes de muerte empiezan por el nombre y hay decenas: ante cualquiera se consulta el marcador.
+        m = Regex.Match(line, @"^(\w{3,16}) ");
+        if (m.Success) lock (seen) if (seen.Contains(m.Groups[1].Value)) command("scoreboard players get " + m.Groups[1].Value + " muertes");
+        return false;
+    }
+
+    void Update(string name, int now)
+    {
+        lock (count)
+        {
+            int before;
+            count.TryGetValue(name, out before);
+            if (now <= before) return;
+            count[name] = now;
+            File.WriteAllText(FilePath, Json.Write(count));
+        }
+        Died(name);
+    }
+}

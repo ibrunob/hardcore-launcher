@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+/// El servidor oficial de Minecraft, oculto y controlado por el launcher.
+class ServerHost
+{
+    public event Action<string> Log = delegate { };
+    public event Action Exited = delegate { };
+
+    /// Un servidor en marcha. Al cambiar de mundo hay dos a la vez durante un rato.
+    class Box
+    {
+        public Process P; public int Port;
+        public volatile bool Replay, Seen; // tiene el mod de repeticiones; ya se ha visto entera una vez
+    }
+    Box cur, next;
+
+    volatile bool stopping, resetting;
+    readonly Proxy proxy = new Proxy();
+    readonly Deaths deaths;
+    // Con qué se arrancó, para poder repetirlo.
+    Game game; Session player; string oldUuid, fabric;
+
+    /// Ha muerto un jugador (su nombre).
+    public event Action<string> Died = delegate { };
+
+    public ServerHost()
+    {
+        deaths = new Deaths();
+        deaths.Died += n => Died(n);
+    }
+
+    public bool Running { get { return cur != null && !cur.P.HasExited; } }
+
+    /// Quién está dentro ahora mismo.
+    public string[] Online { get { return Running ? proxy.Players.Select(p => p.Name).Distinct().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray() : new string[0]; } }
+    public int DeathsOf(string name) { return deaths.Of(name); }
+    public int TotalDeaths { get { return deaths.Total; } }
+    /// Mundos perdidos o dejados atrás.
+    public static int PastWorlds { get { return Directory.GetDirectories(Paths.Dir("mundos_anteriores")).Length; } }
+    public static DateTime WorldSince { get { return Directory.GetCreationTime(Paths.World); } }
+
+    static string VersionFile { get { return Path.Combine(Paths.Server, "version.txt"); } }
+    public static bool HasWorld { get { return File.Exists(Path.Combine(Paths.World, "level.dat")); } }
+    public static string WorldVersion { get { return HasWorld && File.Exists(VersionFile) ? File.ReadAllText(VersionFile).Trim() : null; } }
+
+    public static void BackupWorld()
+    {
+        string f = Path.Combine(Paths.Dir("copias"), "mundo-" + WorldVersion + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip");
+        ZipFile.CreateFromDirectory(Paths.World, f);
+    }
+
+    public static void ArchiveWorld()
+    {
+        RestorePlayer();
+        Archive(Paths.World);
+    }
+
+    static void Archive(string world)
+    {
+        File.Delete(LogFile(Path.GetFileName(world)));
+        if (Directory.Exists(world))
+        {
+            string name = Path.Combine(Paths.Dir("mundos_anteriores"), "mundo-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")), dest = name;
+            for (int i = 2; Directory.Exists(dest); i++) dest = name + "-" + i;
+            Directory.Move(world, dest);
+        }
+    }
+
+    /// Mundos que quedaron sin archivar porque el launcher se cerró de golpe en pleno cambio.
+    static void ArchiveStrays()
+    {
+        foreach (string d in Directory.GetDirectories(Paths.Server))
+            if (Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$") && Path.GetFileName(d) != Paths.WorldName)
+                try { Archive(d); } catch (IOException) { } // se reintenta la próxima vez
+    }
+
+    // Sin conexión el servidor identifica al jugador con otro UUID. Para no perder inventario, vida ni logros,
+    // sus archivos cambian de nombre mientras dura la partida y vuelven al suyo al parar.
+    static readonly object swapLock = new object();
+    static string SwapFile { get { return Path.Combine(Paths.Server, "offline-player.txt"); } }
+
+    static IEnumerable<string> PlayerFiles(string world, string uuid)
+    {
+        return new[] { "playerdata", "stats", "advancements", @"players\data", @"players\stats", @"players\advancements" }
+            .Select(d => Path.Combine(world, d)).Where(Directory.Exists)
+            .SelectMany(d => Directory.GetFiles(d, uuid + ".*")).ToList();
+    }
+
+    static void RenamePlayer(string world, string from, string to)
+    {
+        foreach (string f in PlayerFiles(world, from))
+        {
+            string dest = Path.Combine(Path.GetDirectoryName(f), to + Path.GetFileName(f).Substring(from.Length));
+            if (File.Exists(dest)) File.Replace(f, dest, dest + ".bak");
+            else File.Move(f, dest);
+        }
+    }
+
+    static void SwapPlayer(string real, string offline)
+    {
+        lock (swapLock)
+        {
+            if (real == offline) return;
+            // Restos de otra partida con ese nombre: se apartan para que no pisen los datos buenos.
+            foreach (string f in PlayerFiles(Paths.World, offline)) File.Move(f, Path.Combine(Path.GetDirectoryName(f), "old-" + Guid.NewGuid().ToString("N") + "-" + Path.GetFileName(f)));
+            File.WriteAllText(SwapFile, real + "\n" + offline);
+            RenamePlayer(Paths.World, real, offline);
+        }
+    }
+
+    /// Deshace el cambio. También sirve si el launcher se cerró de golpe la última vez.
+    static void RestorePlayer(string world = null)
+    {
+        lock (swapLock)
+        {
+            if (!File.Exists(SwapFile)) return;
+            string[] id = File.ReadAllLines(SwapFile);
+            if (id.Length == 2) RenamePlayer(world ?? Paths.World, id[1], id[0]);
+            File.Delete(SwapFile);
+        }
+    }
+
+    static void WriteProperties(int port, string world)
+    {
+        string f = Path.Combine(Paths.Server, "server.properties");
+        var p = new SortedDictionary<string, string>();
+        bool first = !File.Exists(f);
+        if (first)
+        {
+            p["motd"] = "Mundo Hardcore"; p["gamemode"] = "survival"; p["max-players"] = "8";
+            p["view-distance"] = "12"; p["spawn-protection"] = "0";
+        }
+        else foreach (string line in File.ReadAllLines(f))
+        {
+            int i = line.IndexOf('=');
+            if (i > 0 && line[0] != '#') p[line.Substring(0, i)] = line.Substring(i + 1);
+        }
+        p["hardcore"] = "true"; p["difficulty"] = "hard"; p["level-name"] = world; p["server-port"] = port.ToString();
+        // Siempre sin verificación de cuentas; la lista de permitidos usa los UUID locales.
+        p["online-mode"] = "false";
+        p["white-list"] = p["enforce-whitelist"] = "true";
+        p["server-ip"] = "127.0.0.1"; // se entra a través de Proxy
+#if TEST
+        if (Environment.GetEnvironmentVariable("HCL_OFFLINE") == "1" && Environment.GetEnvironmentVariable("HCL_LIST") != "1") { p["white-list"] = "false"; p["enforce-whitelist"] = "false"; }
+#endif
+        File.WriteAllLines(f, p.Select(k => k.Key + "=" + k.Value));
+    }
+
+    /// Escribe la lista de jugadores permitidos. Devuelve los nombres no válidos.
+    public List<string> WriteWhitelist(IEnumerable<string> names)
+    {
+        var ok = new List<object>(); var bad = new List<string>();
+        foreach (string n in names.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Auth.ValidName(n)) { bad.Add(n); continue; }
+            ok.Add(new { uuid = Auth.OfflineUuid(n), name = n });
+        }
+        File.WriteAllText(Path.Combine(Paths.Server, "whitelist.json"), Json.Write(ok));
+        if (Running) Command("whitelist reload");
+        return bad;
+    }
+
+    public static bool PortBusy(int port)
+    {
+        return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port);
+    }
+
+    /// Arranca y no vuelve hasta que el mundo está listo para entrar.
+    /// realUuid es el identificador de la cuenta antigua a la que pertenecen los datos del jugador (vacío si nunca hubo una).
+    /// Devuelve null si el comando /skin está disponible, o el motivo por el que no.
+    public string Start(Game g, int port, Session offline, string realUuid, Action<string, double> progress)
+    {
+        stopping = false;
+        if (PortBusy(port))
+            throw new UserError("El puerto " + port + " ya está en uso. ¿Hay otro servidor de Minecraft abierto?\n\nSi el launcher se cerró de golpe, termina el proceso «java.exe» desde el Administrador de tareas.");
+        CloseLeftover(progress);
+        ArchiveStrays();
+        game = g; player = offline; oldUuid = realUuid;
+        string problem = null;
+        try { fabric = Skins.Prepare(g, progress); }
+        catch (Exception e) { fabric = null; problem = e.Message; }
+        problem = Boot(progress) ?? problem;
+        if (problem != null) Log("Sin comando /skin: " + problem);
+        else Log("En el chat del juego: /skin nombre para cambiar de skin" + (cur.Replay ? ", /muertes para volver a ver las muertes" : ""));
+        try { proxy.Open(port); }
+        catch (SocketException e) { Stop(); throw new UserError("No se pudo abrir el puerto " + port + ": " + e.Message); }
+        return problem;
+    }
+
+    /// Si el launcher se cerró de golpe, su servidor sigue abierto con el mundo. Ya no se le puede hablar,
+    /// pero al minuto de quedarse vacío guarda todo y se pausa: entonces se puede cerrar sin perder nada.
+    void CloseLeftover(Action<string, double> progress)
+    {
+        foreach (var p in Process.GetProcessesByName("java"))
+            try
+            {
+                if (!p.MainModule.FileName.StartsWith(Paths.Root + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                progress("Cerrando el servidor que se quedó abierto (hasta 1 minuto)…", -1);
+                for (int i = 0; i < 80 && !p.HasExited && !Paused(); i++) Thread.Sleep(1000);
+                p.Kill();
+                p.WaitForExit(10000);
+            }
+            catch (System.ComponentModel.Win32Exception) { } // de otro usuario, o ya cerrándose
+            catch (InvalidOperationException) { }
+    }
+
+    // Un registro por mundo: con dos servidores a la vez, el latest.log de siempre se lo pisarían.
+    static string LogFile(string world) { return Path.Combine(Directory.CreateDirectory(Path.Combine(Paths.Server, "logs")).FullName, world + ".log"); }
+    static string LogConfig { get { return Path.Combine(Paths.Server, "registro.xml"); } }
+    const string LogXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Configuration status=""WARN"">
+  <Appenders>
+    <Console name=""Out"" target=""SYSTEM_OUT""><PatternLayout pattern=""[%d{HH:mm:ss}] [%t/%level]: %msg{nolookups}%n""/></Console>
+    <File name=""File"" fileName=""logs/${sys:hcl.mundo}.log"" append=""false""><PatternLayout pattern=""[%d{HH:mm:ss}] [%t/%level]: %msg{nolookups}%n""/></File>
+  </Appenders>
+  <Loggers><Root level=""info""><AppenderRef ref=""Out""/><AppenderRef ref=""File""/></Root></Loggers>
+</Configuration>";
+
+    static bool Paused()
+    {
+        try
+        {
+            string log = LogFile(Paths.WorldName);
+            if (!File.Exists(log)) log = LogFile("latest");
+            using (var f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var r = new StreamReader(f, Encoding.UTF8))
+            {
+                string last = "", l;
+                while ((l = r.ReadLine()) != null) if (l != "") last = l;
+                return last.EndsWith("seconds, pausing");
+            }
+        }
+        catch (IOException) { return false; }
+    }
+
+    /// Arranca con mods y, si no hay manera, sin ellos: las skins son un extra. Devuelve por qué fallaron.
+    string Boot(Action<string, double> progress)
+    {
+        string problem = null;
+        // La primera vez Fabric termina de instalarse solo y puede fallarle una descarga: por eso se repite.
+        for (int i = 0; i < 3 && fabric != null; i++)
+        {
+            if (stopping) throw new UserError("Se ha parado el servidor.");
+            progress(HasWorld ? "Arrancando el servidor…" : "Creando el mundo hardcore…", -1);
+            // El de las repeticiones es el más atado a la versión de Minecraft: el último intento va sin él.
+            if (i == 2) File.Delete(Path.Combine(Paths.Server, "mods", "replay.jar"));
+            try { Run(fabric, null); return null; }
+            catch (UserError e) { problem = e.Message; Log("Intento " + (i + 1) + " con mods: " + problem); }
+        }
+        fabric = null;
+        if (stopping) throw new UserError("Se ha parado el servidor.");
+        progress(HasWorld ? "Arrancando el servidor…" : "Creando el mundo hardcore…", -1);
+        Run(game.ServerJar, null);
+        return problem;
+    }
+
+    /// Ha muerto alguien: se ve la repetición mientras se crea otro mundo, y todos pasan a él sin salir del juego.
+    /// publicAddress es la dirección de los amigos, por si la que usaron no sirve para volver.
+    public void Reset(string dead, string hostName, string publicAddress, Action<string, double> progress)
+    {
+        if (!Running) return;
+        resetting = true;
+        bool ok = false;
+        Box old = cur;
+        try
+        {
+            Send(old, "title @a times 5 " + (old.Replay ? 45 : 160) + " 10");
+            Send(old, "title @a subtitle " + Deaths.Text(old.Replay ? "Ahora, la repetición" : "Mundo nuevo en unos segundos", "white"));
+            Send(old, "title @a title " + Deaths.Text("Ha muerto " + dead, "red"));
+            progress("Ha muerto " + dead + ". Creando un mundo nuevo…", -1);
+            DateTime started = DateTime.UtcNow;
+
+            // El mundo nuevo se prepara a la vez, si hay memoria para dos servidores.
+            string world = "world-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            bool both = new Microsoft.VisualBasic.Devices.ComputerInfo().AvailablePhysicalMemory > 2UL << 30;
+#if TEST
+            string force = Environment.GetEnvironmentVariable("HCL_BOTH");
+            Log("TEST a la vez: " + both + " forzado: " + force);
+            if (force != null) both = force == "1";
+#endif
+            Task<Box> boot = fabric != null && both ? Task.Run(() => Run(fabric, world)) : null;
+
+            if (old.Replay)
+            {
+                Thread.Sleep(2500); // lo que se graba después de la muerte, y que dé tiempo a leer el título
+                Send(old, "hclreplay");
+                for (int i = 0; i < 900 && !old.Seen && !old.P.HasExited && proxy.Players.Any(); i++) Thread.Sleep(100);
+            }
+            else while ((DateTime.UtcNow - started).TotalSeconds < 10) Thread.Sleep(100);
+
+            Box fresh = null;
+            if (boot != null)
+                try { fresh = boot.GetAwaiter().GetResult(); }
+                catch (UserError e) { Log("El mundo nuevo no ha arrancado a la primera: " + e.Message); }
+            next = null;
+            if (stopping)
+            {
+                if (fresh != null) try { fresh.P.Kill(); } catch (InvalidOperationException) { }
+                throw new UserError("Se ha parado el servidor.");
+            }
+            if (fresh != null) Switch(old, fresh, world, hostName, publicAddress, progress);
+            else Restart(old, world, hostName, publicAddress, progress);
+            ok = true;
+        }
+        finally
+        {
+            resetting = false;
+            if (!ok && !Running) { proxy.Close(); Exited(); }
+        }
+    }
+
+    /// Pasa a los jugadores al servidor nuevo, que ya está listo, y cierra el viejo.
+    void Switch(Box old, Box fresh, string world, string hostName, string publicAddress, Action<string, double> progress)
+    {
+        progress("Entrando en el mundo nuevo…", -1);
+        string oldWorld = Paths.World;
+        proxy.Release(fresh.Port);
+        Transfer(old, hostName, publicAddress);
+        cur = fresh;
+        Paths.WorldName = world;
+        try { fresh.P.PriorityClass = ProcessPriorityClass.Normal; } catch (InvalidOperationException) { }
+
+        Send(old, "stop");
+        if (!old.P.WaitForExit(120000)) { old.P.Kill(); old.P.WaitForExit(); }
+        RestorePlayer(oldWorld);
+        // Los datos de quien aloja vuelven a su identificador real cuando se cierre también este mundo.
+        Guid real;
+        if (player != null && Guid.TryParse(oldUuid, out real) && real != new Guid(player.Uuid)) lock (swapLock) File.WriteAllText(SwapFile, real + "\n" + new Guid(player.Uuid));
+        Retry(() => Archive(oldWorld));
+    }
+
+    /// Sin memoria para dos servidores: se cierra uno y se abre otro. Los jugadores esperan en la puerta.
+    void Restart(Box old, string failed, string hostName, string publicAddress, Action<string, double> progress)
+    {
+        proxy.Hold();
+        Transfer(old, hostName, publicAddress);
+        progress("Guardando el mundo perdido…", -1);
+        Send(old, "stop");
+        if (!old.P.WaitForExit(120000)) throw new UserError("El servidor no termina de pararse, así que no se ha podido crear el mundo nuevo.");
+        Retry(ArchiveWorld);
+        failed = Path.Combine(Paths.Server, failed);
+        if (Directory.Exists(failed)) try { Directory.Delete(failed, true); } catch (IOException) { } // a medio crear, sin estrenar
+        Boot(progress);
+    }
+
+    void Transfer(Box old, string hostName, string publicAddress)
+    {
+        foreach (var p in proxy.Players)
+        {
+            string host = p.Host; int port = p.Port;
+            if (p.Name.Equals(hostName, StringComparison.OrdinalIgnoreCase)) host = "127.0.0.1";
+            else if (!Reachable(host))
+            {
+                if (publicAddress == "") continue; // tendrá que volver a entrar a mano
+                Game.SplitAddress(publicAddress, out host, out port);
+            }
+            if (Auth.ValidName(p.Name)) Send(old, "transfer \"" + host + "\" " + port + " " + p.Name);
+        }
+        for (int i = 0; i < 50 && proxy.Players.Any(p => p.Server == old.Port); i++) Thread.Sleep(100);
+    }
+
+    /// El antivirus puede tener abierto algún archivo del mundo recién cerrado.
+    static void Retry(Action a)
+    {
+        for (int i = 0; ; i++)
+            try { a(); return; }
+            catch (IOException) { if (i == 20) throw; Thread.Sleep(500); }
+    }
+
+    static bool Reachable(string host)
+    {
+        if (!Regex.IsMatch(host, @"^[A-Za-z0-9.:-]+$")) return false;
+        try { return Dns.GetHostAddresses(host).Length > 0; } catch (Exception) { return false; }
+    }
+
+    /// Arranca un servidor y espera a que acepte jugadores. Con newWorld se crea ese mundo sin tocar el que está en uso.
+    Box Run(string jar, string newWorld)
+    {
+        bool main = newWorld == null;
+        var box = new Box { Port = Tunnel.FreePort() };
+        if (main) RestorePlayer();
+        string world = newWorld ?? Paths.WorldName;
+        WriteProperties(box.Port, world);
+        File.Delete(LogFile(world));
+        File.WriteAllText(LogConfig, LogXml);
+        File.WriteAllText(Path.Combine(Paths.Server, "eula.txt"), "eula=true\n");
+        File.WriteAllText(VersionFile, game.Id);
+
+        ulong ramGb = new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory >> 30;
+        int gb = (int)Math.Max(1, Math.Min(4, ramGb / 5));
+        var ready = new TaskCompletionSource<bool>();
+        var tail = new Queue<string>();
+        var p = box.P = new Process
+        {
+            EnableRaisingEvents = true,
+            StartInfo = new ProcessStartInfo(game.Java(false), "-Xms512M -Xmx" + gb + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dhcl.mundo=" + world + " -Dlog4j.configurationFile=registro.xml -jar " + Game.Quote(jar) + " nogui")
+            {
+                WorkingDirectory = Paths.Server, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            }
+        };
+        DataReceivedEventHandler onLine = (s, e) =>
+        {
+            if (e.Data == null) return;
+            lock (tail) { tail.Enqueue(e.Data); if (tail.Count > 6) tail.Dequeue(); }
+            string line = Regex.Replace(e.Data, @"\x1B\[[\d;]*m", ""); // sin colores de consola
+            if (line.EndsWith("]: hcl-replay lista")) box.Replay = true;
+            else if (line.Contains("]: hcl-replay vista") || line.Contains("]: hcl-replay error")) box.Seen = true;
+            bool quiet = deaths.Read(line, c => Send(box, c)) || (line.Contains("]: hcl-replay ") && !line.Contains("error"));
+#if TEST
+            if (box != cur) Log("(nuevo) " + line); else
+#endif
+            if (!quiet && box == cur) Log(line);
+            if (e.Data.Contains("]: Done (")) ready.TrySetResult(true);
+        };
+        p.OutputDataReceived += onLine;
+        p.ErrorDataReceived += onLine;
+        p.Exited += (s, e) =>
+        {
+            string last; lock (tail) last = string.Join("\n", tail);
+            if (box == cur && !resetting)
+                try { RestorePlayer(); } catch (Exception x) { Log("No se pudieron recolocar los datos del jugador, se reintentará al encender: " + x.Message); }
+            ready.TrySetException(new UserError("El servidor no ha podido arrancar:\n\n" + last));
+            if (resetting || box != cur) return;
+            proxy.Close();
+            Exited();
+        };
+        Guid real;
+        if (main && player != null && Guid.TryParse(oldUuid, out real)) SwapPlayer(real.ToString(), new Guid(player.Uuid).ToString());
+        if (main) cur = box; else next = box;
+        p.Start();
+        // Que crear el mundo no le quite fluidez a la repetición ni al juego.
+        if (!main) try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { }
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        ready.Task.GetAwaiter().GetResult();
+        deaths.Setup(c => Send(box, c));
+        // En un mundo recién creado dice «Done» un poco antes de aceptar a nadie, y corta a quien entre en ese momento.
+        for (int i = 0; i < 120 && !p.HasExited && Game.PingVersion("127.0.0.1", box.Port) == null; i++) Thread.Sleep(500);
+#if TEST
+        Log("TEST acepta conexiones");
+#endif
+        if (main) proxy.Release(box.Port);
+        return box;
+    }
+
+    public void Command(string c) { Send(cur, c); }
+
+    static void Send(Box box, string c)
+    {
+        lock (box) try { box.P.StandardInput.WriteLine(c); box.P.StandardInput.Flush(); } catch (Exception) { }
+    }
+
+    /// Guarda el mundo y para. True si terminó por las buenas.
+    public bool Stop()
+    {
+        if (!Running) return true;
+        stopping = true;
+        var n = next;
+        if (n != null) try { n.P.Kill(); } catch (Exception) { } // a medio crear, sin estrenar
+        Command("stop");
+        if (!cur.P.WaitForExit(120000)) return false;
+        proxy.Close();
+        RestorePlayer();
+        return true;
+    }
+}

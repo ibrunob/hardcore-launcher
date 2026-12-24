@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "hcl.replay.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": { "defaultRequire": 0 },
+  "server": ["BlocksMixin", "HideMixin", "ListenMixin", "PacketsMixin", "SafeMixin"]
+}
