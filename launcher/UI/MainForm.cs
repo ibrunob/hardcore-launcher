@@ -295,8 +295,9 @@ partial class MainForm : Form
         bool below = logPanel.Visible || pastPanel.Visible;
         hostPanel.Visible = host && !below; joinPanel.Visible = !host && !below;
         showLog.Visible = host; showLog.Text = logPanel.Visible ? "Cerrar registro" : "Ver registro";
-        showPast.Visible = runs != null; showPast.Text = pastPanel.Visible ? "Cerrar historial" : "Historial"; showPast.Left = showLog.Left + (host ? TextRenderer.MeasureText(showLog.Text, showLog.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 33 / 58 : 0);
-        wipe.Visible = pastPanel.Visible && host && !Paths.Borrowed; wipe.Enabled = !busy; wipe.Left = showPast.Left + TextRenderer.MeasureText(showPast.Text, showPast.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 33 / 58;
+        showPast.Visible = runs != null; showPast.Text = pastPanel.Visible ? "Cerrar historial" : "Historial"; Hug(showLog); Hug(showPast); Hug(wipe);
+        showPast.Left = host ? showLog.Right + strip.Height * 21 / 58 : showLog.Left;
+        wipe.Visible = pastPanel.Visible && host && !Paths.Borrowed; wipe.Enabled = !busy; wipe.Left = showPast.Right + strip.Height * 21 / 58;
 
         // Jugadores: primero uno mismo, luego la lista, y por último quien esté dentro sin estar en ella.
         var names = Friends(); if (me != "") names.Insert(0, me);
@@ -348,6 +349,8 @@ partial class MainForm : Form
         Describe();
     }
     string shownNames;
+    /// Deja un botón de solo texto justo del ancho de lo que pone: si sobrara, taparía al de al lado.
+    void Hug(BlockButton b) { int w = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 12 / 58; if (b.Width != w) b.Width = w; }
     static void SetText(Label l, string t) { if (l.Text != t) l.Text = t; }
 
     void AddLog(string line)
