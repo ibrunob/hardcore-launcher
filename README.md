@@ -2,7 +2,7 @@
 
 Un programa para Windows con el que tú y tus amigos jugáis a Minecraft en modo hardcore. Uno abre la partida desde su PC, los demás entran con el mismo programa y, cuando alguien muere, empieza un mundo nuevo para todos sin salir del juego.
 
-**[Descargar](https://github.com/ibrunob/hardcore-launcher/releases/latest)** · [Cómo se juega](#cómo-se-juega) · [Si algo falla](#si-algo-falla) · [Contribuir](CONTRIBUTING.md)
+**[Descargar](https://github.com/ibrunob/hardcore-launcher/releases/latest)** · [Guía de uso](#guía-de-uso) · [Si algo falla](#si-algo-falla) · [Contribuir](CONTRIBUTING.md)
 
 Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin51**.
 
@@ -28,8 +28,8 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 
 ### 1. Antes de empezar
 
-1. Descarga la última versión del launcher desde la página de **Releases** de este repositorio.
-2. Ábrelo.
+1. Descarga la última versión del launcher [desde aquí](https://github.com/ibrunob/hardcore-launcher/releases/latest): es el archivo `HardcoreLauncher.exe`.
+2. Ábrelo. Si Windows dice que ha protegido tu PC, mira [Si algo falla](#si-algo-falla).
 3. Arriba a la derecha pone **«Pon tu nombre»**: pulsa ahí y escribe el mismo nombre de Minecraft que usas siempre (de 3 a 16 letras, números o guiones bajos, sin espacios).
 
 Solo hace falta que **una persona** aloje la partida. Los demás se unen.
@@ -52,7 +52,7 @@ Solo hace falta que **una persona** aloje la partida. Los demás se unen.
 
 1. Abre el launcher que te ha pasado tu amigo (el .zip). La dirección de la partida ya viene puesta.
    - Si ya tenías el launcher, abre la pestaña **«Unirme a un amigo»** y pega la dirección en la casilla (o pulsa **«Pegar»**).
-2. Pulsa **«Copiar mi nombre»** y mándaselo a tu amigo, para que te añada a la lista.
+2. Pon tu nombre, pulsa el botón **«Copiar»** que lo lleva y mándaselo a tu amigo, para que te añada a la lista.
 3. Pulsa **JUGAR**. El launcher descargará el juego la primera vez y abrirá Minecraft.
 
 La primera vez que entres te preguntará si quieres guardar una copia del mundo para **seguir jugando si tu amigo se cae**. Si dices que sí, la partida podrá continuar en tu PC si el anfitrión desaparece.
@@ -66,30 +66,20 @@ La primera vez que entres te preguntará si quieres guardar una copia del mundo 
   - `/muertes` para ver las muertes y las repeticiones guardadas.
 - En el marcador y en la lista de jugadores (Tab) verás las muertes, las vidas y las cabezas de cada uno.
 
-## Cómo se juega
+### 5. Moverte por el launcher
 
-**Quien aloja**
-
-1. Abre el launcher, pon tu nombre y pulsa **JUGAR**. La primera vez descarga Minecraft.
-2. Añade los nombres de tus amigos en «Quién puede entrar».
-3. Pulsa **Crear launcher para amigos** y mándales el `.zip`: ya lleva la dirección puesta.
-
-**Quien se une**
-
-1. Descomprime el `.zip` y abre el launcher.
-2. Pon tu nombre, pulsa **Copiar** y pásaselo a quien aloja para que te añada.
-3. Pulsa **JUGAR**.
+Arriba están **Partida**, **Historial**, **Registro** (lo que va diciendo el servidor) y **Ayuda**, que abre esta página.
 
 | Tecla | Qué hace |
 | --- | --- |
-| `F1` | Abre esta ayuda |
-| `Ctrl+1` `Ctrl+2` `Ctrl+3` | Partida, Historial y Registro |
-| `Esc` | Vuelve a Partida |
+| `F1` | Ayuda |
+| `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Partida, Historial y Registro |
+| `Esc` | Volver a Partida |
 
 ## Si algo falla
 
-- **Windows dice que protegió el PC:** sale porque el programa no está firmado. Pulsa «Más información» y «Ejecutar de todas formas». El código está aquí entero y lo puedes [compilar tú](#compilar).
-- **La partida de tu amigo no responde:** tiene que tenerla encendida y haber añadido tu nombre tal como lo has escrito.
+- **Windows dice que protegió el PC:** sale porque el programa no está firmado. Pulsa «Más información» y «Ejecutar de todas formas». Todo el código está aquí, por si quieres revisarlo o [compilarlo tú](CONTRIBUTING.md#mandar-código).
+- **No consigues entrar en la partida de tu amigo:** tiene que tenerla encendida (JUGAR), haber añadido tu nombre tal como lo has escrito y haber aceptado el aviso del firewall. Comprueba también que la dirección es la suya.
 - **No deja cambiar la versión ni pasar a «Unirme a un amigo»:** para el servidor y cierra Minecraft.
 - **Otra cosa:** en «Registro», pulsa «Copiar» y [cuéntalo aquí](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
 
@@ -116,29 +106,22 @@ En **«Versión»** eliges con qué versión de Minecraft se juega. El mundo nue
 
 ## Historial
 
-Con el botón **«Historial»** se ven todos los intentos: cuánto duraron, hasta dónde llegasteis, quién murió y de qué, y vuestro récord. Con **«Reiniciar todo»** se borra todo y se vuelve al intento 1. El historial viaja con el mundo, así que no se pierde si la partida cambia de PC.
+En **«Historial»**, arriba, se ven todos los intentos: cuánto duraron, hasta dónde llegasteis, quién murió y de qué, y vuestro récord. Con **«Reiniciar todo»** se borra todo y se vuelve al intento 1. El historial viaja con el mundo, así que no se pierde si la partida cambia de PC.
 
 ## Preguntas frecuentes
 
 **¿Y si se desconecta quien aloja?**
 Si el resto guardó copias del mundo, la partida se pasa sola al PC de un amigo y Minecraft se conecta de nuevo sin que tengáis que hacer nada. Como mucho se pierde alrededor de un minuto de lo último jugado. Con versiones anteriores a la 26.4, el juego se cierra y se vuelve a abrir solo.
 
-**Mi amigo no consigue entrar**
-Comprueba que tiene la partida encendida (JUGAR), que la dirección es la correcta y que aceptó el aviso del firewall.
-
 **He cerrado el juego, ¿se apaga la partida?**
 No. Quien aloja puede seguir jugando con el resto. Cierra siempre con calma y, si vas a apagar el servidor, el launcher te preguntará antes y guardará el mundo.
 
 **¿Dónde están mis mundos y capturas?**
-Pulsa **«Abrir carpeta»** en la parte de abajo del launcher. Guarda esa carpeta fuera de OneDrive, porque sincronizar un mundo mientras se juega lo puede estropear.
-
----
-
-¿Eres desarrollador? El código está en este mismo repositorio (`launcher/` y `mods/`).
+En **«Registro»**, pulsa **«Abrir carpeta»**. No la muevas a OneDrive ni a otra carpeta que se sincronice: hacerlo mientras se juega puede estropear el mundo.
 
 ## Contribuir
 
-Se agradecen los avisos de fallos, las ideas y los pull requests. En [CONTRIBUTING.md](CONTRIBUTING.md) está cómo compilar, probar y mandar cambios.
+Se agradecen los avisos de fallos, las ideas y los pull requests. En [CONTRIBUTING.md](CONTRIBUTING.md) está cómo compilar, probar y mandar cambios, y cómo funciona todo por dentro.
 
 ## Licencia
 

@@ -19,7 +19,7 @@ Abre un [issue](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
    No hay que instalar nada: usa el compilador de C# que trae Windows. Para tocar los mods hace falta un JDK 25 o posterior y ejecutar `mods\build-mods.ps1`. Los `.jar` recompilados van en el mismo commit que su código.
 4. Abre un pull request con qué cambia, por qué y qué has probado.
 
-Para probar sin tocar tus mundos, mira [Pruebas](README.md#pruebas).
+Para probar sin tocar tus mundos, mira [Pruebas](#pruebas).
 
 ## Cómo está escrito
 
@@ -30,6 +30,47 @@ Para probar sin tocar tus mundos, mira [Pruebas](README.md#pruebas).
 - **Las versiones de Minecraft**: desde la 1.20.5. Si algo no funciona en todas, se comprueba en `Game.cs` (`HasSkins`, `HasReplays`…) y en las demás se juega sin ello.
 - **Sin trampas**: nada que deje a un jugador ver o hacer lo que los demás no pueden.
 - **Seguridad**: lo que llega de otro PC o de internet se comprueba antes de usarlo.
+
+## Carpetas
+
+| Carpeta | Qué hay |
+| --- | --- |
+| `launcher/Core` | Rutas, configuración, descargas e invitaciones |
+| `launcher/Minecraft` | El juego, el servidor, las skins y el marcador de muertes |
+| `launcher/Network` | Conexión directa, router y las dos puertas por las que pasa el juego |
+| `launcher/Party` | La partida entre varios PC: copias del mundo y relevo de host |
+| `launcher/UI` | La ventana |
+| `mods` | Mods propios del servidor: repeticiones y cabezas del Tab |
+
+Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede estropear.
+
+## Cómo funciona la conexión
+
+Los launchers se conectan directamente entre sí con [dumbpipe](https://github.com/n0-computer/dumbpipe). Si sus redes no lo permiten, pasan por un relé público. Con una IP pública normal, en vez de eso se abre el puerto en el router.
+
+## Cómo funciona el relevo
+
+1. Quien aloja copia el mundo cada minuto. Los amigos se traen solo los bloques de 64 KB que han cambiado.
+2. Los launchers hablan cada segundo. Si el host calla unos 15 s, los demás se preguntan entre ellos. Si alguno aún lo oye, el corte es de una sola conexión y no se hace nada.
+3. El primero que tenga la copia al día enciende el servidor, con preferencia para el dueño de la partida. Los demás van detrás.
+4. Minecraft no se cierra. Pasa siempre por un puente local (`Relay`) que le da la orden de traslado y lo deja esperando a que haya servidor. En versiones anteriores a la 26.4 esa orden no se conoce, y el launcher cierra el juego y lo vuelve a abrir.
+5. Cada encendido lleva su hora. Si dos PC tienen la partida encendida a la vez, manda la más reciente y el otro se pasa a ella.
+
+Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
+
+## Cómo funcionan las repeticiones
+
+- Un mod del servidor guarda en memoria los últimos 10 segundos alrededor de cada jugador: criaturas, bloques que cambian, golpes y sonidos. Al morir alguien graba 2 segundos más y lo guarda en disco junto con el trozo de mundo de alrededor.
+- Los jugadores no instalan nada. El servidor manda a su Minecraft los mismos mensajes que mandaría si aquello estuviera pasando.
+- Se guardan las 100 últimas en la carpeta `repeticiones` del servidor, que no se borra al cambiar de mundo.
+
+## Pruebas
+
+`build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor.
+
+## Publicar una versión
+
+Solo quien mantiene el repositorio: subir el número de `AssemblyVersion` en `launcher/Program.cs`, hacer commit y ejecutar `release.ps1 -Notes "Qué cambia"`.
 
 ## Licencia
 
