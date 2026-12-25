@@ -2,12 +2,38 @@
 
 Launcher para Windows con el que varios amigos intentan pasarse Minecraft en hardcore. Uno aloja la partida desde su PC, los demás entran con el mismo launcher y, cuando alguien muere, empieza un mundo nuevo para todos sin salir del juego.
 
+<p>
+  <img src="docs/captura-alojar.png" width="49%" alt="El launcher de quien aloja: intento 4, servidor encendido con tres jugadores dentro, la lista de quién puede entrar con las muertes de cada uno y los botones para invitar a los amigos">
+  <img src="docs/captura-unirse.png" width="49%" alt="El launcher de quien se une a un amigo: la dirección ya viene puesta y solo hay que pulsar JUGAR">
+</p>
+
 - **Sin instalar nada:** descarga Minecraft y Java de los servidores de Mojang. Los jugadores usan el juego normal, sin mods.
 - **Sin abrir puertos:** los launchers se conectan directamente entre sí con [dumbpipe](https://github.com/n0-computer/dumbpipe). Si sus redes no lo permiten, pasan por un relé público.
 - **Relevo de host:** los amigos guardan una copia del mundo. Si quien aloja se cae, la partida sigue en otro PC.
 - **Se actualiza solo:** al abrirse mira si hay una release nueva en este repositorio y ofrece instalarla.
+- **Con la versión que queráis:** la última o cualquiera desde la 1.20.5. La elige quien aloja en «Versión», dentro de «Este mundo», y los demás abren la misma. `/skin` funciona desde la 1.21.6, las cabezas del Tab desde la 26.1 y las repeticiones desde la 26.4.
+- **Repeticiones de las muertes:** cuando alguien muere, todos ven cómo ha sido mientras se crea el mundo nuevo. [Cómo funcionan](#repeticiones-de-las-muertes).
 - **Sin resource packs:** el juego se abre sin poder cargar ni añadir ninguno, para que nadie use uno de rayos X.
 - **En el juego:** `/skin nombre` cambia la skin y `/muertes` vuelve a poner las muertes. Hay marcador de muertes, y vidas y cabezas en el Tab.
+
+## Repeticiones de las muertes
+
+Sirven para ver qué ha pasado cuando se acaba un intento, aunque estuvieras en la otra punta del mapa. Hace falta Minecraft 26.4 o posterior.
+
+**Al morir alguien**, si está activado «Mundo nuevo si muere alguien», la repetición se pone sola a todos los que estén dentro. Primero se ve desde fuera, con la cámara detrás de la víctima. Si el mundo nuevo aún no está listo, se repite por sus ojos y sigue alternando hasta que lo esté.
+
+**Más tarde**, `/muertes` enseña en el chat la lista de las guardadas, con un botón «Ver» en cada una. Se ven las dos tomas, desde fuera y por los ojos de la víctima, y para salir antes basta con agacharse. Solo cambia la pantalla de quien la mira: su personaje se queda donde estaba y no recibe daño. Para que no sirva de escapatoria, no deja empezar con monstruos cerca, en el aire o si te han hecho daño en los últimos 10 segundos.
+
+**Cómo funciona:**
+
+- Un mod del servidor guarda en memoria los últimos 10 segundos alrededor de cada jugador: criaturas, bloques que cambian, golpes y sonidos. Al morir alguien graba 2 segundos más y lo guarda en disco junto con el trozo de mundo de alrededor.
+- Los jugadores no instalan nada. El servidor manda a su Minecraft los mismos mensajes que mandaría si aquello estuviera pasando.
+- Se guardan las 100 últimas en la carpeta `repeticiones` del servidor, que no se borra al cambiar de mundo.
+
+**Límites:**
+
+- Cada repetición solo se puede ver con la misma versión exacta de Minecraft con la que se grabó. Las demás siguen en la lista, pero sin botón.
+- De momento no viajan con el relevo de host: cada PC tiene las de las muertes que ocurrieron mientras llevaba la partida.
 
 ## Compilar
 
@@ -38,7 +64,7 @@ Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a
 1. Quien aloja copia el mundo cada minuto. Los amigos se traen solo los bloques de 64 KB que han cambiado.
 2. Los launchers hablan cada segundo. Si el host calla unos 15 s, los demás se preguntan entre ellos. Si alguno aún lo oye, el corte es de una sola conexión y no se hace nada.
 3. El primero que tenga la copia al día enciende el servidor, con preferencia para el dueño de la partida. Los demás van detrás.
-4. Minecraft no se cierra. Pasa siempre por un puente local (`Relay`) que le da la orden de traslado y lo deja esperando a que haya servidor.
+4. Minecraft no se cierra. Pasa siempre por un puente local (`Relay`) que le da la orden de traslado y lo deja esperando a que haya servidor. En versiones anteriores a la 26.4 esa orden no se conoce, y el launcher cierra el juego y lo vuelve a abrir.
 5. Cada encendido lleva su hora. Si dos PC tienen la partida encendida a la vez, manda la más reciente y el otro se pasa a ella.
 
 Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
