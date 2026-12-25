@@ -48,6 +48,12 @@ Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a
 
 Los launchers se conectan directamente entre sí con [dumbpipe](https://github.com/n0-computer/dumbpipe). Si sus redes no lo permiten, pasan por un relé público. Con una IP pública normal, en vez de eso se abre el puerto en el router.
 
+## Cómo se pide entrar
+
+- Solo entran los de la lista de amigos, que es la lista blanca del servidor. El launcher de quien no está lo pide (`knock`) mientras descarga el juego, y espera.
+- Quien aloja contesta en su launcher o en el chat del juego, con botones que usan `/trigger` (`ServerHost.AskDoor`).
+- Un Minecraft que llegue sin haberlo pedido espera en la puerta (`Proxy.Gate`) si viene por la conexión directa. Con el puerto del router abierto se le echa sin preguntar, para que los robots que buscan servidores no molesten.
+
 ## Cómo funciona el relevo
 
 1. Quien aloja copia el mundo cada minuto. Los amigos se traen solo los bloques de 64 KB que han cambiado.

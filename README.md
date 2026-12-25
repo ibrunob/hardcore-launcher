@@ -8,7 +8,7 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 
 <p>
   <img src="docs/captura-alojar.png" width="49%" alt="Ventana de quien aloja la partida, con la lista de amigos que pueden entrar y los botones para invitarlos">
-  <img src="docs/captura-unirse.png" width="49%" alt="Ventana de quien se une a un amigo, con la dirección ya puesta y el botón para copiar su nombre">
+  <img src="docs/captura-unirse.png" width="49%" alt="Ventana de quien se une a un amigo, con la dirección ya puesta y su nombre">
 </p>
 <p>
   <img src="docs/captura-historial.png" width="49%" alt="El historial de intentos, con el tiempo jugado, quién murió y el récord">
@@ -30,21 +30,32 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 
 1. Descarga la última versión del launcher [desde aquí](https://github.com/ibrunob/hardcore-launcher/releases/latest): es el archivo `HardcoreLauncher.exe`.
 2. Ábrelo. Si Windows dice que ha protegido tu PC, mira [Si algo falla](#si-algo-falla).
-3. Arriba a la derecha pone **«Pon tu nombre»**: pulsa ahí y escribe el mismo nombre de Minecraft que usas siempre (de 3 a 16 letras, números o guiones bajos, sin espacios).
+3. Elige si vas a alojar o a unirte, pulsa **«Empezar»** y escribe el mismo nombre de Minecraft que usas siempre (de 3 a 16 letras, números o guiones bajos, sin espacios).
+
+La primera vez que lo abres te enseña estos mismos pasos, y puedes volver a verlos en **«Primeros pasos»**, abajo a la izquierda.
+
+<p>
+  <img src="docs/captura-guia-alojar.png" width="49%" alt="Los cuatro pasos para alojar una partida, con el botón de cada uno al lado">
+  <img src="docs/captura-guia-unirse.png" width="49%" alt="Los cuatro pasos para unirse a la partida de un amigo">
+</p>
 
 Solo hace falta que **una persona** aloje la partida. Los demás se unen.
 
 ### 2. Si vas a alojar la partida
 
 1. Elige la pestaña **«Alojar partida»**.
-2. En **«Quién puede entrar»**, escribe el nombre de Minecraft de tus amigos y pulsa **«Añadir»**. Puedes añadir varios a la vez separados por comas.
-3. Pulsa el botón grande **JUGAR**.
+2. Pulsa el botón grande **JUGAR**.
    - La primera vez te pedirá aceptar el contrato de Minecraft. Pulsa **«Lo acepto»**.
    - Si Windows pregunta por el firewall, dale permiso para que tus amigos puedan entrar.
    - El launcher descargará el juego la primera vez y luego abrirá Minecraft.
-4. Para invitar a tus amigos tienes dos opciones:
+3. Mándales el launcher a tus amigos. Tienes dos opciones:
    - **«Crear launcher para amigos»**: prepara un archivo .zip con tu dirección ya incluida. Se abre la carpeta donde está; mándaselo a tus amigos.
    - **«Copiar mi dirección»**: copia tu dirección para pegarla en el chat, si tus amigos ya tienen el launcher.
+4. Cuando un amigo pulse JUGAR, te saldrá **«… quiere entrar»** en el launcher y en el chat del juego (tecla `T`). Pulsa **«Dejar entrar»**. Solo hace falta la primera vez.
+
+<img src="docs/captura-quiere-entrar.png" width="60%" alt="El aviso de que un amigo quiere entrar, con los botones No y Dejar entrar">
+
+Solo entran los de tu lista. Si lo prefieres, en **«Añade a tus amigos»** puedes escribir antes sus nombres de Minecraft, uno o varios separados por comas.
 
 > **Importante:** no cierres el launcher mientras jugáis. Puedes minimizarlo. Si lo cierras, se apaga la partida para todos.
 
@@ -52,8 +63,8 @@ Solo hace falta que **una persona** aloje la partida. Los demás se unen.
 
 1. Abre el launcher que te ha pasado tu amigo (el .zip). La dirección de la partida ya viene puesta.
    - Si ya tenías el launcher, abre la pestaña **«Unirme a un amigo»** y pega la dirección en la casilla (o pulsa **«Pegar»**).
-2. Pon tu nombre, pulsa el botón **«Copiar»** que lo lleva y mándaselo a tu amigo, para que te añada a la lista.
-3. Pulsa **JUGAR**. El launcher descargará el juego la primera vez y abrirá Minecraft.
+2. Pon tu nombre de Minecraft y pulsa **JUGAR**. La primera vez, el launcher descargará el juego.
+3. A tu amigo le saldrá un aviso para dejarte entrar. En cuanto lo acepte, se abre Minecraft.
 
 La primera vez que entres te preguntará si quieres guardar una copia del mundo para **seguir jugando si tu amigo se cae**. Si dices que sí, la partida podrá continuar en tu PC si el anfitrión desaparece.
 
@@ -82,7 +93,7 @@ Arriba están **Partida**, **Historial**, **Registro** (lo que va diciendo el se
 ## Si algo falla
 
 - **Windows dice que protegió el PC:** sale porque el programa no está firmado. Pulsa «Más información» y «Ejecutar de todas formas». Todo el código está aquí, por si quieres revisarlo o [compilarlo tú](CONTRIBUTING.md#mandar-código).
-- **No consigues entrar en la partida de tu amigo:** tiene que tenerla encendida (JUGAR), haber añadido tu nombre tal como lo has escrito y haber aceptado el aviso del firewall. Comprueba también que la dirección es la suya.
+- **No consigues entrar en la partida de tu amigo:** tiene que tenerla encendida (JUGAR), haberte dejado entrar y haber aceptado el aviso del firewall. Si pulsó «No» sin querer, que escriba tu nombre en «Añade a tus amigos». Comprueba también que la dirección es la suya.
 - **No deja cambiar la versión ni pasar a «Unirme a un amigo»:** para el servidor y cierra Minecraft.
 - **Otra cosa:** en «Registro», pulsa «Copiar» y [cuéntalo aquí](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
 

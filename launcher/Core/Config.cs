@@ -14,6 +14,7 @@ class Config
     public string account = "";    // nombre de la última cuenta Microsoft, solo para rellenar el nombre
     public string uuid = "";       // identificador real de la cuenta antigua, para conservar sus datos
     public string offlineName = ""; // nombre con el que se juega
+    public bool guide;             // ya ha visto los primeros pasos
     public string backup = "";    // «yes» si este PC puede seguir la partida de un amigo; vacío si no se ha preguntado
     public string party = "", partyAddress = ""; // la última partida ajena y la dirección con la que se entró
     public string version = "";   // Minecraft para alojar; vacío es siempre la última

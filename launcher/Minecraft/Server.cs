@@ -532,7 +532,7 @@ class ServerHost
             if (line.EndsWith("]: hcl-vida lista")) box.Shared = true;
             if (line.EndsWith("]: hcl-replay lista")) box.Replay = true;
             else if (line.Contains("]: hcl-replay vista") || line.Contains("]: hcl-replay error")) box.Seen = true;
-            bool quiet = reto.Read(line) || deaths.Read(line, c => Send(box, c), reto.Dead) || (Regex.IsMatch(line, @"\]: hcl-(replay|vida) ") && !line.Contains("error"))
+            bool quiet = ReadDoor(line) || reto.Read(line) || deaths.Read(line, c => Send(box, c), reto.Dead) || (Regex.IsMatch(line, @"\]: hcl-(replay|vida) ") && !line.Contains("error"))
                 || Regex.IsMatch(line, @"\]: (System chat: )?(Automatic saving is now (dis|en)abled|Saving is already turned (off|on)|Saving the game \(|Saved the game$|ThreadedAnvilChunkStorage)") || (saved != null && line.Contains("]: Saving chunks for level"));
 #if TEST
             if (box != cur) Log("(nuevo) " + line); else
@@ -659,6 +659,41 @@ class ServerHost
         foreach (var p in proxy.Players)
             if (p.Host == "127.0.0.1" && Auth.ValidName(p.Name) && !p.Name.Equals(hostName, StringComparison.OrdinalIgnoreCase)) Command("transfer \"127.0.0.1\" " + p.Port + " " + p.Name);
         for (int i = 0; i < 50 && proxy.Players.Any(p => !p.Name.Equals(hostName, StringComparison.OrdinalIgnoreCase)); i++) Thread.Sleep(100);
+    }
+
+    // ---------- alguien quiere entrar ----------
+
+    /// Quien aloja ha contestado desde el juego: el número de la petición y si le deja.
+    public event Action<int, bool> Answered = delegate { };
+    volatile string doorman = ""; // a quién se le ha preguntado; lo que pulsen los demás no cuenta
+
+    /// Le pregunta a quien aloja, en el chat de su juego, si deja entrar a alguien. Los botones usan /trigger, que no pide ser operador.
+    public void AskDoor(string host, string who, int id)
+    {
+        bool old = Game.Number(game.Id) < new Version(1, 21, 5); // ahí cambió cómo se escriben los clics
+        Func<string, string, int, object> button = (text, color, n) =>
+        {
+            string order = "/trigger hclpuerta set " + n;
+            return old ? (object)new { text = "[" + text + "]", color = color, bold = true, clickEvent = new { action = "run_command", value = order } }
+                : new { text = "[" + text + "]", color = color, bold = true, click_event = new { action = "run_command", command = order } };
+        };
+        doorman = host;
+        Command("scoreboard objectives add hclpuerta trigger \"Puerta\"");
+        Command("scoreboard players enable " + host + " hclpuerta");
+        Command("tellraw " + host + " " + Skins.Escape(Json.Write(new object[] { "", new { text = who, color = "yellow", bold = true }, new { text = " quiere entrar en la partida.  " }, button("Dejar entrar", "green", id * 2 + 1), new { text = "  " }, button("No", "red", id * 2) })));
+        Command("execute as " + host + " at @s run playsound minecraft:block.note_block.bell master @s");
+    }
+
+    static readonly Regex DoorNoise = new Regex(@"^(Created new objective \[Puerta\]|Enabled trigger \[Puerta\] for .*|An objective already exists.*|Nothing changed\. That trigger is already enabled)$");
+    /// Recibe cada línea del servidor. True si es de la puerta y no hay que enseñarla.
+    bool ReadDoor(string line)
+    {
+        line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: (System chat: )?", "");
+        Match m = Regex.Match(line, @"^\[(\w{3,16}): Triggered \[Puerta\] \(set value to (\d{1,6})\)\]$");
+        if (!m.Success) return DoorNoise.IsMatch(line);
+        int n = int.Parse(m.Groups[2].Value);
+        if (m.Groups[1].Value == doorman) Answered(n / 2, n % 2 == 1);
+        return true;
     }
 
     public void Command(string c) { Send(cur, c); }

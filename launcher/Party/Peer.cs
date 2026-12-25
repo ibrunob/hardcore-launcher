@@ -81,6 +81,13 @@ class Peer : IDisposable
         catch (Exception) { return null; }
     }
 
+    /// Pide entrar en la partida. Devuelve lo que contesta: yes, no, taken, wait o gone. Null si no contesta o si su launcher es de los de antes.
+    public string Knock(string id, string name)
+    {
+        try { using (var w = Wire.Open(Host, Port, 6000)) { w.Send(new { op = "knock", id = id, name = name }); return w.Read().Str("t"); } }
+        catch (Exception) { return null; }
+    }
+
     /// Pregunta a todos a la vez.
     public static List<Answer> AskAll(IEnumerable<Peer> peers, string id, int timeout)
     {

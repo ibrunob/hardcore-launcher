@@ -133,6 +133,80 @@ class RulesDialog : Dialog
     void Caption(string text, int y) { Controls.Add(new Label { Text = text, Font = Theme.Strong, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, y, 190, 40) }); }
 }
 
+/// Los primeros pasos: qué hay que hacer para alojar o para unirse, con los mismos botones que se van a ver en la ventana.
+class GuideDialog : Dialog
+{
+    /// Un botón de muestra: se ve igual que el de verdad, pero ni se pulsa ni se le llega con el tabulador.
+    class Sample : BlockButton
+    {
+        public Sample(string text, Look look) : base(text, look) { TabStop = false; SetStyle(ControlStyles.Selectable, false); AccessibleRole = AccessibleRole.Graphic; }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x84) m.Result = (IntPtr)(-1); else base.WndProc(ref m); } // el ratón pasa de largo
+    }
+
+    class Step : Control
+    {
+        readonly string number, line;
+        public Step(int n, string title, string line, Sample sample)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            number = n + ""; Text = title; this.line = line; Font = Theme.Strong; TabStop = false; Size = new Size(552, 60);
+            AccessibleRole = AccessibleRole.StaticText; AccessibleName = n + ". " + title + ". " + line;
+            if (sample == null) return;
+            sample.SetBounds(332, 12, 220, 36); Controls.Add(sample);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; int px = Theme.S(g, 3), x = Theme.S(g, 38), w = (Controls.Count > 0 ? Controls[0].Left : Width) - x;
+            Theme.Fill(g, Parent.BackColor, 0, 0, Width, Height); Theme.Fill(g, Theme.Panel, 0, Height - 1, Width, 1);
+            Theme.DrawBlocks(g, number, 0, (Height - 8 * px) / 2, px, Theme.Text, Theme.Line);
+            const TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(x, Theme.S(g, 10), w, Height), Theme.Text, f);
+            TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(x, Theme.S(g, 31), w, Height), Theme.Dim, f);
+        }
+    }
+
+    readonly Segment host = new Segment("Alojar partida"), join = new Segment("Unirme a un amigo");
+    public bool Host { get { return host.Checked; } }
+
+    /// invited: el launcher se lo ha mandado un amigo, con la dirección ya puesta. first: se abre por primera vez.
+    public GuideDialog(bool hosting, bool invited, string name, bool first)
+        : base(first ? "¡Hola! ¿Qué quieres hacer?" : "Primeros pasos", "", first ? "Empezar" : "Entendido", null, 330)
+    {
+        host.Checked = hosting; join.Checked = !hosting;
+        int y = bottom + 2;
+        host.SetBounds(24, y, 160, 36); join.SetBounds(184, y, 180, 36);
+        Controls.Add(host); Controls.Add(join);
+
+        const string download = "La primera vez tarda: descarga el juego.";
+        Func<int, Step> named = n => new Step(n, "Pon tu nombre", "El que usas en Minecraft.", new Sample(name == "" ? "Pon tu nombre" : name, Look.Plain) { Head = name });
+        Func<int, Step> played = n => new Step(n, "Pulsa JUGAR", download, new Sample("JUGAR", Look.Primary) { Block = 3 });
+        Panel a = Page(y + 48, "No cierres el launcher mientras jugáis: apagarías la partida.",
+            named(1), played(2),
+            new Step(3, "Mándales el launcher a tus amigos", "Es un .zip con tu partida ya puesta.", new Sample("Crear launcher para amigos", Look.Plain)),
+            new Step(4, "Déjales entrar", "Te avisa aquí y en el chat del juego.", new Sample("Dejar entrar", Look.Yes)));
+        Panel b = Page(y + 48, "Cuando te deje entrar, Minecraft se abre solo.",
+            named(1),
+            invited ? new Step(2, "La dirección de tu amigo ya está puesta", "Venía en el launcher que te ha mandado.", null)
+                : new Step(2, "Pega la dirección de tu amigo", "Que te la pase, o que te mande su launcher.", new Sample("Pegar", Look.Plain)),
+            played(3),
+            new Step(4, "Espera a que tu amigo te deje entrar", "Le sale un aviso con tu nombre. Solo pasa la primera vez.", null));
+        EventHandler show = (s, e) => { a.Visible = host.Checked; b.Visible = !host.Checked; };
+        host.CheckedChanged += show; show(null, null);
+
+        ClientSize = new Size(600, ClientSize.Height); ok.Left = 376;
+        Theme.Fit(this);
+        host.TabIndex = 0; join.TabIndex = 1; ok.TabIndex = 2; ActiveControl = ok;
+    }
+
+    Panel Page(int y, string note, params Step[] steps)
+    {
+        var p = new Panel { Bounds = new Rectangle(24, y, 552, 278) };
+        for (int i = 0; i < steps.Length; i++) { steps[i].Top = i * 60; p.Controls.Add(steps[i]); }
+        p.Controls.Add(new Label { Text = note, ForeColor = Theme.Dim, Bounds = new Rectangle(-3, 252, 552, 22) });
+        Controls.Add(p); return p;
+    }
+}
+
 /// Pide el nombre de jugador.
 class NameDialog : Dialog
 {

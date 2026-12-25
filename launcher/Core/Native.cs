@@ -31,6 +31,11 @@ static class Native
     /// Windows cierra ese proceso en cuanto desaparezca el launcher, sea como sea.
     public static void DieWithMe(Process p) { try { AssignProcessToJobObject(job, p.Handle); } catch (InvalidOperationException) { } }
 
+    [StructLayout(LayoutKind.Sequential)] struct FlashInfo { public int Size; public IntPtr Window; public uint Flags, Count, Rate; }
+    [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FlashInfo f);
+    /// El botón de la barra de tareas parpadea hasta que se abra la ventana.
+    public static void Flash(IntPtr window) { var f = new FlashInfo { Window = window, Flags = 2 | 12 }; f.Size = Marshal.SizeOf(f); FlashWindowEx(ref f); }
+
     /// Sin esto, los programas que abre el launcher heredan la conexión y mantienen ocupado el puerto.
     public static void Private(Socket s) { SetHandleInformation(s.Handle, 1, 0); }
 }

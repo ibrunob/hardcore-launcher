@@ -22,6 +22,52 @@ partial class Party
 
     /// Quién puede entrar, contando a quien la lleva.
     public Func<List<string>> Friends = () => new List<string>();
+    /// Alguien de la lista ha llegado con otras mayúsculas: para el servidor sería otro jugador, así que hay que apuntarlo como se llama.
+    public Action<string> Respelled = n => { };
+
+    /// Quien no está en la lista y ha pedido entrar.
+    public class Knock { public string Name; public int Id; public DateTime Seen, Told; public bool Refused, Answered; }
+    readonly List<Knock> knocks = new List<Knock>(); int asked;
+
+    /// Los que esperan respuesta ahora mismo, por orden de llegada.
+    public List<Knock> Waiting { get { lock (knocks) return knocks.Where(k => !k.Refused && !k.Answered && (DateTime.UtcNow - k.Seen).TotalSeconds < 10).ToList(); } }
+    public void Refuse(string name) { lock (knocks) Of(name).Refused = true; }
+    /// Olvida lo que se le contestó: si lo intenta otra vez, se vuelve a preguntar.
+    public void Pardon(string name) { lock (knocks) knocks.RemoveAll(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); }
+    Knock Of(string name)
+    {
+        var k = knocks.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (k == null) knocks.Add(k = new Knock { Name = name, Id = ++asked });
+        return k;
+    }
+
+    /// Qué se le contesta a quien quiere entrar: yes, no, taken (el nombre ya lo usa otro) o wait. Con canAsk, si no está en la lista se le pregunta a quien aloja.
+    string Gate(string who, bool canAsk)
+    {
+#if TEST
+        if (Environment.GetEnvironmentVariable("HCL_OFFLINE") == "1" && Environment.GetEnvironmentVariable("HCL_LIST") != "1") return "yes";
+#endif
+        if (!Auth.ValidName(who)) return "no";
+        var all = Friends();
+        if (all.Contains(who)) return "yes";
+        if (who.Equals(Name, StringComparison.OrdinalIgnoreCase)) return "taken";
+        if (all.Contains(who, StringComparer.OrdinalIgnoreCase))
+        {
+            if (server.Online.Contains(who, StringComparer.OrdinalIgnoreCase)) return "taken";
+            Respelled(who); return "wait";
+        }
+        if (!canAsk) return "no";
+        lock (knocks)
+        {
+            if (Waiting.Count >= 8 && !knocks.Any(x => x.Name.Equals(who, StringComparison.OrdinalIgnoreCase))) return "wait"; // ya hay bastante cola
+            var k = Of(who);
+            if (k.Refused) return "no";
+            k.Name = who; k.Seen = DateTime.UtcNow;
+        }
+        Changed();
+        return "wait";
+    }
+
     /// Se ha cortado con todos los amigos a la vez y alguno podría estar siguiendo la partida.
     public bool Alone { get; private set; }
     public Action CutOff = () => { };
@@ -40,6 +86,7 @@ partial class Party
     {
         object me = session = new object();
         lock (links) links.Clear();
+        lock (knocks) knocks.Clear();
         hold = false; Alone = false; farewell = heir = null; last = null; since = DateTime.UtcNow; missing = DateTime.MinValue;
         Info.host = Name; Info.address = Address; Info.open = false;
         Info.Remember(Name, Address);

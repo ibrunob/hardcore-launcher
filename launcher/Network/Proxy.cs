@@ -22,6 +22,9 @@ class Proxy
     public int Port { get; private set; }
     /// Otro launcher que quiere hablar con este.
     public Action<Wire> Visitor = w => { };
+    /// Si puede pasar quien dice llamarse así: yes, wait (hay que preguntárselo a quien aloja), taken o no.
+    /// El segundo dato es si llega por la conexión directa, que solo la tiene quien ha recibido la dirección.
+    public Func<string, bool, string> Gate = (name, direct) => "yes";
     /// Quien está dentro del servidor ahora mismo, y la dirección que usó para entrar.
     public List<Player> Players { get { lock (open) return open.Values.Where(p => p != null).ToList(); } }
 
@@ -111,7 +114,15 @@ class Proxy
                 var lr = new MemoryStream(login);
                 if (ReadVarInt(lr) != 0) return;
                 me = new Player { Name = ReadString(lr), Host = host.Split('\0')[0].TrimEnd('.'), Port = port };
-                Wait(cs, ready, 1);
+                int asked = 1; bool direct = Local(c); string said = Gate(me.Name, direct);
+                for (; said == "wait" && asked < 150; said = Gate(me.Name, direct)) { Ask(cs, asked++); Thread.Sleep(2000); }
+                if (said != "yes")
+                {
+                    Refuse(cs, said == "taken" ? "Ese nombre ya lo usa otro en esta partida. Cambia el tuyo en el launcher." : said == "wait" ? "Quien aloja no ha contestado. Prueba otra vez." : "Quien aloja no te ha dejado entrar. P\u00EDdele que a\u00F1ada a " + me.Name + " a su lista.");
+                    return;
+                }
+                if (asked > 1) Thread.Sleep(1500); // lo que tarda el servidor en leer la lista nueva
+                Wait(cs, ready, asked);
             }
             else if (!ready.IsSet) return;
 
@@ -140,6 +151,21 @@ class Proxy
             c.Close();
             if (s != null) s.Close();
         }
+    }
+
+    static bool Local(TcpClient c)
+    {
+        IPAddress from = ((IPEndPoint)c.Client.RemoteEndPoint).Address;
+        return IPAddress.IsLoopback(from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from);
+    }
+
+    /// Echa a quien está entrando y le dice por qué, en vez del aviso en inglés del servidor.
+    static void Refuse(Stream cs, string why)
+    {
+        var o = new MemoryStream();
+        WriteVarInt(o, 0); WriteString(o, Json.Write(new { text = why }));
+        WritePacket(cs, o.ToArray());
+        Thread.Sleep(500); // que le dé tiempo a leerlo antes de cortar
     }
 
     /// Minecraft corta a los 30 s sin noticias, así que se le hace una pregunta sin importancia cada pocos segundos.

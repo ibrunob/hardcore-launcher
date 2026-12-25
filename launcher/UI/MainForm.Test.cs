@@ -21,7 +21,7 @@ partial class MainForm
             if (what == "log") { logTab.Checked = true; AddLog("Prueba joined the game"); AddLog("Prueba was slain by Zombie"); }
             if (what == "ask") { UI(() => Dialog.Ask(this, "¿Empezar otro mundo?", "El mundo actual no se borra: se guarda en la carpeta «mundos_anteriores».", "Empezar otro", "Seguir en este", true)); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
             if (what == "tell") { UI(() => Dialog.Tell(this, "El servidor de tu amigo no responde.", "Comprueba que lo tiene encendido y que la dirección es la que te ha pasado.")); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
-            if (what == "error") friendError.Text = "«a b» no vale: de 3 a 16 letras, números o guiones bajos.";
+            if (what == "error") Hint("«a b» no vale: de 3 a 16 letras, números o guiones bajos.", true);
             await Task.Delay(1500); Refresh_(); await Task.Delay(200);
             Snap(shot); Close(); return;
         }
@@ -41,6 +41,9 @@ partial class MainForm
         if (c[0] == "add") { friend.Box.Text = c[1]; addFriend.PerformClick(); }
         if (c[0] == "remove") list.Controls.OfType<PlayerRow>().First(r => r.Player == c[1]).Remove.PerformClick();
         if (c[0] == "ok" && d != null) d.Controls.OfType<BlockButton>().First(x => x.DialogResult == DialogResult.OK).PerformClick();
+        if (c[0] == "letin") letIn.PerformClick();
+        if (c[0] == "keepout") keepOut.PerformClick();
+        if (c[0] == "undo") undo.PerformClick();
         if (c[0] == "stop") stop.PerformClick();
         if (c[0] == "close") Close();
         if (c[0] == "play") play.PerformClick();

@@ -40,20 +40,21 @@ partial class MainForm : Form
     readonly Panel strip = new Panel { BackColor = Theme.Deep }, hostPanel = new Panel(), joinPanel = new Panel(), logPanel = new Panel { Visible = false }, pastPanel = new Panel { Visible = false };
     readonly Panel lamp = new Panel();
     readonly Label state = new Label { Font = Theme.Strong, AutoEllipsis = true, UseMnemonic = false }, detail = new Label { Font = Theme.Small, ForeColor = Theme.Dim, AutoEllipsis = true, UseMnemonic = false };
-    readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain), undo = new BlockButton("Deshacer", Look.Quiet) { Visible = false };
+    readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain), undo = new BlockButton("Deshacer", Look.Quiet) { Visible = false }, letIn = new BlockButton("Dejar entrar", Look.Yes) { Visible = false }, keepOut = new BlockButton("No", Look.Quiet) { Visible = false, AccessibleName = "No dejar entrar" };
 
     readonly Panel list = new Panel { AutoScroll = true };
-    readonly Label empty = new Label { ForeColor = Theme.Dim, Text = "Añade a tus amigos aquí abajo." };
+    readonly Label empty = new Label { ForeColor = Theme.Dim, Text = "También pueden pedir entrar: cuando pulsen JUGAR en su launcher, te saldrá un aviso aquí y en el juego." };
     readonly Field friend = new Field("Nombre de Minecraft de tu amigo");
     readonly BlockButton addFriend = new BlockButton("Añadir", Look.Plain);
-    readonly Label friendError = new Label { ForeColor = Theme.RedText, Font = Theme.Small, UseMnemonic = false };
+    const string ListHint = "Solo entran los que estén en esta lista.";
+    readonly Label friendHint = new Label { ForeColor = Theme.Dim, Font = Theme.Small, UseMnemonic = false, Text = ListHint };
     readonly Label inviteText = new Label { ForeColor = Theme.Dim };
     readonly BlockButton invite = new BlockButton("Crear launcher para amigos", Look.Plain), copy = new BlockButton("Copiar mi dirección", Look.Quiet), newWorld = new BlockButton("Empezar otro mundo", Look.Quiet), version = new BlockButton("", Look.Quiet);
     readonly Toggle autoReset = new Toggle("Mundo nuevo si muere alguien");
 
-    readonly Label given = new Label { ForeColor = Theme.Dim, Text = "Ya puesta", TextAlign = ContentAlignment.MiddleRight };
+    readonly Label given = new Label { ForeColor = Theme.Dim, Text = "Ya puesta", TextAlign = ContentAlignment.MiddleRight }, myName = new Label { ForeColor = Theme.Dim, TextAlign = ContentAlignment.MiddleRight, UseMnemonic = false };
     readonly Field address = new Field("Pégala aquí");
-    readonly BlockButton paste = new BlockButton("Pegar", Look.Plain), changeAddress = new BlockButton("Cambiar", Look.Quiet), copyName = new BlockButton("", Look.Plain);
+    readonly BlockButton paste = new BlockButton("Pegar", Look.Plain), changeAddress = new BlockButton("Cambiar", Look.Quiet), changeName = new BlockButton("Cambiar", Look.Quiet) { AccessibleName = "Cambiar tu nombre" }, setName = new BlockButton("Poner mi nombre", Look.Plain);
     readonly Toggle backup = new Toggle("") { Far = true, Font = Theme.Strong };
     readonly ToolTip tip = new ToolTip();
     bool editAddress;
@@ -64,6 +65,7 @@ partial class MainForm : Form
     readonly RunList past = new RunList();
     readonly RecordLine record = new RecordLine();
     readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleLeft, Text = "En el chat:  /skin nombre   ·   /muertes" }, number = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "v" + Updater.Current };
+    readonly BlockButton guide = new BlockButton("Primeros pasos", Look.Quiet);
     readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
     Updater update; // la versión nueva, si la hay
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -91,16 +93,17 @@ partial class MainForm : Form
 
         Put(this, strip, 0, 273, 900, 58);
         Put(strip, meter, 0, 0, 900, 4);
-        Put(strip, lamp, 28, 16, 10, 10); Put(strip, state, 46, 10, 640, 21); Put(strip, detail, 46, 31, 640, 20); Put(strip, undo, 640, 15, 80, 28); Put(strip, stop, 732, 14, 140, 32);
+        Put(strip, lamp, 28, 16, 10, 10); Put(strip, state, 46, 10, 640, 21); Put(strip, detail, 46, 31, 640, 20); Put(strip, undo, 640, 15, 80, 28); Put(strip, stop, 732, 14, 140, 32); Put(strip, letIn, 732, 14, 140, 32); Put(strip, keepOut, 680, 15, 40, 28);
 
         foreach (Panel p in new[] { hostPanel, joinPanel }) Put(this, p, 0, 331, 900, 286);
         foreach (Panel p in new[] { logPanel, pastPanel }) Put(this, p, 0, 106, 900, 511); // sin el paisaje: aquí hay cosas que leer
 
-        Put(hostPanel, Heading("Quién puede entrar"), 25, 18, 400, 26);
-        Put(hostPanel, list, 28, 48, 500, 170); Put(hostPanel, empty, 25, 92, 500, 44);
-        Put(hostPanel, friend, 28, 226, 372, 36); Put(hostPanel, addFriend, 408, 226, 120, 36);
-        Put(hostPanel, friendError, 25, 265, 505, 20);
-        Put(hostPanel, Heading("Invita a tus amigos"), 569, 18, 300, 26);
+        // La casilla va lo primero: debajo de la lista no la encontraba nadie.
+        Put(hostPanel, Heading("Añade a tus amigos"), 25, 18, 400, 26);
+        Put(hostPanel, friend, 28, 50, 372, 38); Put(hostPanel, addFriend, 408, 50, 120, 38);
+        Put(hostPanel, friendHint, 25, 93, 505, 20);
+        Put(hostPanel, list, 28, 116, 500, 170); Put(hostPanel, empty, 25, 160, 500, 44);
+        Put(hostPanel, Heading("Mándales el launcher"), 569, 18, 300, 26);
         Put(hostPanel, invite, 572, 50, 300, 38); Put(hostPanel, copy, 566, 94, 306, 28); Put(hostPanel, inviteText, 569, 98, 306, 40);
         Put(hostPanel, Heading("Este mundo"), 569, 158, 300, 26);
         Put(hostPanel, autoReset, 572, 190, 300, 26); Put(hostPanel, version, 566, 230, 150, 28); Put(hostPanel, newWorld, 726, 230, 146, 28);
@@ -108,7 +111,7 @@ partial class MainForm : Form
         // Tres filas: qué es a la izquierda y qué se hace a la derecha.
         Put(joinPanel, Item("Dirección de tu amigo"), 26, 14, 300, 71);
         Put(joinPanel, address, 372, 31, 372, 38); Put(joinPanel, paste, 752, 31, 120, 38); Put(joinPanel, given, 606, 14, 203, 71); Put(joinPanel, changeAddress, 816, 35, 62, 30);
-        Put(joinPanel, Item("Pásale tu nombre para que te añada"), 26, 86, 400, 71); Put(joinPanel, copyName, 632, 103, 240, 38);
+        Put(joinPanel, Item("Tu nombre en la partida"), 26, 86, 400, 71); Put(joinPanel, myName, 506, 86, 303, 71); Put(joinPanel, changeName, 816, 107, 62, 30); Put(joinPanel, setName, 632, 103, 240, 38);
         Put(joinPanel, backup, 28, 158, 844, 71);
         for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
@@ -117,7 +120,7 @@ partial class MainForm : Form
         Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 510, 26); Put(pastPanel, wipe, 762, 17, 110, 28);
         Put(pastPanel, noPast, 25, 52, 600, 24); Put(pastPanel, past, 28, 50, 844, 456);
 
-        Put(this, tips, 25, 619, 500, 28); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
+        Put(this, guide, 22, 619, 110, 28); Put(this, tips, 150, 619, 400, 28); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
         Theme.Fit(this);
         past.ItemHeight = past.Height / 12;
         foreach (var b in new[] { copyLog, folder, wipe, undo }) { b.End = true; Hug(b); }
@@ -137,19 +140,22 @@ partial class MainForm : Form
             Refresh_(); if (logTab.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
         };
         help.Click += (s, e) => OpenHelp();
+        guide.Click += (s, e) => ShowGuide(false);
         tip.SetToolTip(homeTab, "Ctrl+1"); tip.SetToolTip(pastTab, "Ctrl+2"); tip.SetToolTip(logTab, "Ctrl+3"); tip.SetToolTip(help, "Abre la página del proyecto en el navegador");
         const string locked = "Se puede cambiar con el servidor parado y Minecraft cerrado.";
-        Explain(locked, chip, hostTab, joinTab, version); Explain("Se puede cambiar con Minecraft cerrado.", changeAddress, address, paste);
+        Explain(locked, chip, hostTab, joinTab, version); Explain("Se puede cambiar con Minecraft cerrado.", changeAddress, address, paste, changeName, setName);
         chip.Click += async (s, e) => await Guard(AskName);
         addFriend.Click += async (s, e) => await Guard(AddFriends);
         friend.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(AddFriends); friend.Box.Focus(); };
-        friend.Box.TextChanged += (s, e) => friendError.Text = "";
+        friend.Box.TextChanged += (s, e) => Hint(ListHint, false);
         address.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(Play); };
         address.Box.TextChanged += (s, e) => { cfg.address = address.Box.Text.Trim(); };
         address.Box.Leave += (s, e) => { cfg.Save(); Refresh_(); };
         paste.Click += (s, e) => { if (Clipboard.ContainsText()) { address.Box.Text = Clipboard.GetText().Trim(); cfg.Save(); Refresh_(); } };
         changeAddress.Click += (s, e) => { editAddress = true; Refresh_(); address.Box.Focus(); address.Box.SelectAll(); };
-        copyName.Click += async (s, e) => { if (cfg.offlineName == "") await Guard(AskName); else Clip(cfg.offlineName, "Nombre copiado."); };
+        foreach (var b in new[] { changeName, setName }) b.Click += async (s, e) => await Guard(AskName);
+        letIn.Click += (s, e) => { var k = party.Waiting.FirstOrDefault(); if (k != null) Answer(k, true); };
+        keepOut.Click += (s, e) => { var k = party.Waiting.FirstOrDefault(); if (k != null) Answer(k, false); };
         copy.Click += (s, e) => { cfg.shared = Share(); cfg.Save(); Clip(Share(), "Dirección copiada."); };
         tip.SetToolTip(copy, "Para amigos que ya tienen el launcher");
         tip.SetToolTip(invite, "Un .zip con la dirección de tu partida ya puesta");
@@ -159,13 +165,13 @@ partial class MainForm : Form
         copyLog.Click += (s, e) => Clip(log.Text, "Registro copiado.");
         undo.Click += async (s, e) => await Guard(undoWork);
         wipe.Click += async (s, e) => await Guard(WipeAll);
-        stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
+        stop.Click += async (s, e) => { if (waitingFor != "") { asking.Cancel(); return; } await Guard(() => StopServer(AskHandover())); };
         newWorld.Click += async (s, e) => await Guard(NewWorld);
         version.Click += async (s, e) => await Guard(ChooseVersion);
         play.Click += async (s, e) => await Guard(Play);
         updateButton.Click += async (s, e) => await Guard(InstallUpdate);
-        clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
-        Heads.Changed += () => { chip.Invalidate(); copyName.Invalidate(); past.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
+        clock.Tick += (s, e) => { WatchDoor(); if (WindowState != FormWindowState.Minimized) Refresh_(); };
+        Heads.Changed += () => { chip.Invalidate(); past.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
         server.Log += l => UI(() => AddLog(l));
         server.Died += n => UI(() => OnDeath(n));
         server.Lost += n => UI(() => OnLost(n));
@@ -185,6 +191,7 @@ partial class MainForm : Form
         Shown += async (s, e) =>
         {
             Refresh_(); clock.Start(); play.Focus();
+            if (!cfg.guide && cfg.offlineName == "") { ShowGuide(true); await Guard(AskName); play.Focus(); }
             WatchUpdates();
             if (Party.Any) Standby().ContinueWith(t => { }); // por si un amigo viene a por la copia
             if (cfg.hostAddress != "" && !Tunnel.IsAddress(cfg.hostAddress)) publicIp = await Task.Run(() => Router.PublicIp());
@@ -213,6 +220,18 @@ partial class MainForm : Form
         const string url = "https://github.com/" + Updater.Repo + "#readme";
         try { Process.Start(url); }
         catch (Win32Exception) { Dialog.Tell(ActiveForm, "No se ha podido abrir el navegador", "La ayuda está en " + url); }
+    }
+
+    /// Los primeros pasos. La primera vez, además, deja elegida la pestaña de lo que se va a hacer.
+    void ShowGuide(bool first)
+    {
+        using (var d = new GuideDialog(hostTab.Checked, cfg.embedded != "" && cfg.address == cfg.embedded, cfg.offlineName, first))
+        {
+            bool yes = d.ShowDialog(this) == DialogResult.OK;
+            if (!first) return;
+            if (yes) { homeTab.Checked = true; (d.Host ? hostTab : joinTab).Checked = true; }
+            cfg.guide = true; cfg.Save();
+        }
     }
 
     /// Dice por qué está apagado un control al pasar por encima. Windows no avisa a los que lo están, así que lo mira quien los contiene.
@@ -283,7 +302,10 @@ partial class MainForm : Form
     {
         bool run = server.Running, playing = client != null && !client.HasExited, host = run || (hostTab.Checked && !party.Guest);
         string a, b; Color c;
-        if (busy)
+        var door = !busy && party.Hosting && run ? party.Waiting : null; bool knock = door != null && door.Count > 0;
+        if (waitingFor != "") { a = "Esperando a que " + waitingFor + " te deje entrar"; b = "Le ha salido un aviso con tu nombre: " + cfg.offlineName + "."; c = Theme.Amber; }
+        else if (knock) { a = door[0].Name + " quiere entrar"; b = door.Count == 1 ? "Si le dejas, queda en tu lista de amigos." : "Y " + (door.Count - 1) + " más esperando."; c = Theme.Amber; }
+        else if (busy)
         {
             a = doing == "" ? "Un momento…" : doing; c = Theme.Amber;
             b = percent >= 0 ? (int)(percent * 100) + " %" : "";
@@ -313,9 +335,12 @@ partial class MainForm : Form
             c = Theme.Dim; a = host ? "Servidor apagado" : "Listo para entrar"; b = note;
             if (cfg.offlineName == "") { a = "Falta tu nombre"; }
             else if (!host && cfg.address == "") { a = "Falta la dirección de tu amigo"; if (b == "") b = "Pídesela, o que te mande su launcher, que ya la lleva."; }
+            else if (!host && b == "" && cfg.partyAddress != cfg.address) b = "La primera vez, tu amigo tiene que dejarte entrar: le saldrá un aviso.";
         }
-        bool back = !busy && undoWork != null && note != "" && note == undoNote && b.EndsWith(note);
-        undo.Visible = back; state.Width = detail.Width = (back ? undo.Left : stop.Left) - detail.Left - strip.Height / 6;
+        bool back = !busy && !knock && undoWork != null && note != "" && note == undoNote && b.EndsWith(note);
+        letIn.Visible = keepOut.Visible = knock; stop.Visible = (run && !knock) || waitingFor != ""; stop.Enabled = !busy || waitingFor != "";
+        string end = waitingFor != "" ? "Cancelar" : "Parar servidor"; if (stop.Text != end) stop.Text = end;
+        undo.Visible = back; state.Width = detail.Width = (knock ? keepOut.Left : back ? undo.Left : stop.Left) - detail.Left - strip.Height / 6;
         if (state.Text != a) state.Text = a; if (detail.Text != b) detail.Text = b; lamp.BackColor = c;
         detail.Visible = b != ""; // con una sola línea, centrada en la franja
         state.Top = b == "" ? (strip.Height - state.Height) / 2 : strip.Height * 10 / 58; lamp.Top = state.Top + (state.Height - lamp.Height) / 2 + 1;
@@ -351,7 +376,6 @@ partial class MainForm : Form
         chip.Enabled = !locked; chip.Invalidate();
         hostTab.Enabled = joinTab.Enabled = !locked;
         play.Text = playing ? "JUGANDO" : run ? "ENTRAR" : "JUGAR"; play.Enabled = !busy && !playing;
-        stop.Visible = run; stop.Enabled = !busy;
         updateButton.Visible = update != null; number.Visible = update == null; updateButton.Enabled = !locked;
         if (update != null) updateButton.Text = "Actualizar a la " + update.Version;
         var runs = History(host);
@@ -405,9 +429,7 @@ partial class MainForm : Form
         bool ready = !editAddress && cfg.embedded != "" && cfg.address == cfg.embedded;
         address.Visible = paste.Visible = !ready; changeAddress.Visible = given.Visible = ready;
         address.Enabled = paste.Enabled = changeAddress.Enabled = !busy && !playing;
-        string name_ = me == "" ? "Poner mi nombre" : "Copiar " + me;
-        if (copyName.Text != name_) { copyName.Head = me; copyName.Text = name_; }
-        copyName.Enabled = !busy;
+        SetText(myName, me); myName.Visible = changeName.Visible = me != ""; setName.Visible = me == ""; changeName.Enabled = setName.Enabled = !locked;
         backup.Enabled = !locked && Party.EnoughMemory;
         backup.Text = Party.EnoughMemory ? "Seguir jugando si se cae el host" : "Seguir jugando si se cae el host (a este PC le falta memoria)";
         Describe();
@@ -415,6 +437,8 @@ partial class MainForm : Form
     string shownNames;
     /// Deja un botón de solo texto justo del ancho de lo que pone, sin mover su borde derecho.
     void Hug(BlockButton b) { int w = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 12 / 58; b.SetBounds(b.Right - w + strip.Height * 6 / 58, b.Top, w, b.Height); }
+    /// La línea de debajo de la casilla: para qué sirve la lista o qué ha fallado.
+    void Hint(string t, bool wrong) { friendHint.ForeColor = wrong ? Theme.RedText : Theme.Dim; SetText(friendHint, t); }
     static void SetText(Label l, string t) { if (l.Text != t) l.Text = t; }
 
     void AddLog(string line)
@@ -513,12 +537,13 @@ partial class MainForm : Form
         var now = Friends(); var typed = friend.Box.Text.Split(Between, StringSplitOptions.RemoveEmptyEntries);
         if (typed.Length == 0) return;
         string bad = typed.FirstOrDefault(n => !Auth.ValidName(n));
-        if (bad != null) { friend.Bad = true; friendError.Text = "«" + bad + "» no vale: de 3 a 16 letras, números o guiones bajos."; return; }
+        if (bad != null) { friend.Bad = true; Hint("«" + bad + "» no vale: de 3 a 16 letras, números o guiones bajos.", true); return; }
         var fresh = typed.Where(n => !now.Contains(n, StringComparer.OrdinalIgnoreCase) && !n.Equals(cfg.offlineName, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         friend.Box.Text = "";
-        if (fresh.Count == 0) { friendError.Text = typed.Length == 1 ? typed[0] + " ya está en la lista." : "Ya estaban todos en la lista."; return; }
+        if (fresh.Count == 0) { Hint(typed.Length == 1 ? typed[0] + " ya está en la lista." : "Ya estaban todos en la lista.", true); return; }
         Allow = string.Join(", ", now.Concat(fresh));
         await WriteAllowed();
+        foreach (string n in fresh) party.Pardon(n);
         Done(fresh.Count == 1 ? fresh[0] + " ya puede entrar con ese nombre." : fresh.Count + " amigos añadidos.");
     }
 
@@ -528,8 +553,8 @@ partial class MainForm : Form
         string before = Allow;
         Allow = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
         await WriteAllowed();
-        party.Forget(name);
-        Done(name + " ya no puede entrar.", async () => { Allow = before; await WriteAllowed(); Done(name + " puede entrar otra vez."); });
+        party.Forget(name); party.Refuse(name); // que no vuelva a pedirlo solo
+        Done(name + " ya no puede entrar.", async () => { party.Pardon(name); Allow = before; await WriteAllowed(); Done(name + " puede entrar otra vez."); });
     }
 
     async Task WriteAllowed()

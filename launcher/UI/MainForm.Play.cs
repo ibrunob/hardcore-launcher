@@ -50,6 +50,12 @@ partial class MainForm
             server.Command("title " + me + " subtitle " + Deaths.Text("Puede que la partida siga sin ti en otro PC", "white"));
             server.Command("title " + me + " title " + Deaths.Text("Sin conexión con tus amigos", "red"));
         };
+        party.Respelled = name => UI(async () =>
+        {
+            if (busy || Friends().Contains(name) || !Friends().Contains(name, StringComparer.OrdinalIgnoreCase)) return; // vuelve a avisar solo
+            await Guard(async () => { Allow = string.Join(", ", Friends().Select(n => n.Equals(name, StringComparison.OrdinalIgnoreCase) ? name : n)); await WriteAllowed(); });
+        });
+        server.Answered += (id, yes) => UI(() => { var k = party.Waiting.FirstOrDefault(x => x.Id == id); if (k != null) Answer(k, yes); });
         party.Outranked = a => UI(async () =>
         {
             while (busy) await Task.Delay(200);
@@ -67,6 +73,46 @@ partial class MainForm
                 if (relay == r && r != null && !party.Guest && !server.Running) { r.Close(); relay = null; }
             });
         };
+    }
+
+    // ---------- alguien quiere entrar ----------
+
+    /// Cada segundo: si hay alguien esperando, avisa a quien aloja aunque esté dentro del juego.
+    void WatchDoor()
+    {
+        var all = party.Hosting && server.Running ? party.Waiting : new List<Party.Knock>();
+        bool fresh = false;
+        foreach (var k in all.Where(k => (DateTime.UtcNow - k.Told).TotalSeconds > 45))
+        {
+            fresh |= k.Told == DateTime.MinValue;
+            if (!busy && server.Online.Contains(cfg.offlineName)) server.AskDoor(cfg.offlineName, k.Name, k.Id);
+            else if (k.Told != DateTime.MinValue) continue; // en cuanto entre en el juego se le dice
+            k.Told = busy ? DateTime.UtcNow.AddSeconds(-40) : DateTime.UtcNow;
+        }
+        if (fresh && ActiveForm != this) Native.Flash(Handle);
+    }
+
+    async void Answer(Party.Knock k, bool yes)
+    {
+        if (k.Answered) return;
+        k.Answered = true; Refresh_();
+        while (busy) await Task.Delay(300); // puede estar creándose un mundo nuevo
+        await Guard(async () =>
+        {
+            if (yes)
+            {
+                Allow = string.Join(", ", Friends().Concat(new[] { k.Name }));
+                await WriteAllowed();
+                party.Pardon(k.Name);
+                Done(k.Name + " ya puede entrar.", () => RemoveFriend(k.Name));
+            }
+            else
+            {
+                party.Refuse(k.Name);
+                Done(k.Name + " se queda fuera.", async () => { party.Pardon(k.Name); Done(k.Name + " puede volver a pedirlo."); await Task.Yield(); });
+            }
+            server.Command("tellraw " + cfg.offlineName + " " + Deaths.Text(k.Name + (yes ? " ya puede entrar" : " se queda fuera"), yes ? "green" : "gray"));
+        });
     }
 
     async Task Play()
@@ -184,7 +230,23 @@ partial class MainForm
         if (backup.Checked != on) backup.Checked = on;
     }
 
-    async Task JoinPeer(Answer a)
+    string waitingFor = ""; // de quién se espera que deje entrar
+    System.Threading.CancellationTokenSource asking;
+
+    /// Pide entrar hasta que contesten. «old» si su launcher es de los que no saben de esto.
+    static string AskIn(Answer a, string name, System.Threading.CancellationToken stop)
+    {
+        for (int silent = 0; !stop.IsCancellationRequested; stop.WaitHandle.WaitOne(2000))
+        {
+            string said = a.Peer.Knock(a.Id, name);
+            if (said == null) { if (++silent == 4) return "old"; continue; }
+            silent = 0; if (said != "wait") return said;
+        }
+        return "cancel";
+    }
+
+    /// Entra en la partida que lleva otro. False si al final no.
+    async Task<bool> JoinPeer(Answer a)
     {
         server.Use(a.Id != Party.OwnId);
         await Standby();
@@ -192,12 +254,34 @@ partial class MainForm
         Status("Entrando en la partida de " + a.Name + "…");
         await Task.Run(() => { for (DateTime end = DateTime.UtcNow.AddSeconds(60); (version = Game.PingVersion(p.Host, p.Port)) == null && DateTime.UtcNow < end; ) Thread.Sleep(1000); });
         if (version == null) { p.Dispose(); throw new UserError("La partida de " + a.Name + " no responde.\n\nPuede que se esté cerrando. Prueba otra vez en un momento."); }
-        var game = await Install(version, false);
+        // Se pide entrar desde el principio: así quien aloja puede contestar mientras aquí se descarga el juego.
+        Game game; string said, me = cfg.offlineName;
+        asking = new System.Threading.CancellationTokenSource();
+        try
+        {
+            var stop = asking.Token; var ask = Task.Run(() => AskIn(a, me, stop));
+            game = await Install(version, false);
+            await Task.WhenAny(ask, Task.Delay(1500));
+            if (!ask.IsCompleted) { waitingFor = a.Name; meter.Value = percent = -1; Refresh_(); }
+            said = await ask;
+        }
+        catch (Exception) { p.Dispose(); throw; }
+        finally { asking.Cancel(); waitingFor = ""; }
+        if (said != "yes" && said != "old")
+        {
+            p.Dispose(); server.Use(false);
+            if (said == "cancel") return false;
+            throw new UserError(said == "taken" ? "En esta partida ya hay un " + me + "\n\nCambia tu nombre arriba a la derecha y vuelve a pulsar JUGAR."
+                : said == "gone" ? "La partida de " + a.Name + " se acaba de cerrar\n\nPídele que la encienda y prueba otra vez."
+                : a.Name + " no te ha dejado entrar\n\nSi ha sido sin querer, pídele que añada a " + me + " a su lista de amigos.");
+        }
         if (relay == null) relay = new Relay();
         party.BeginGuest(a, relay);
         StartClient(game, p.Host, p.Port);
+        if (said == "old") Done("Si no te deja entrar, pídele a " + a.Name + " que te añada como " + me + ".");
         // Con el servidor ya descargado, si hay que seguir la partida aquí se tarda mucho menos.
         if (party.CanHost) Prepare(version);
+        return true;
     }
 
     void Prepare(string version)
@@ -375,7 +459,7 @@ partial class MainForm
                 }
                 finally { foreach (var x in peers) x.Dispose(); }
             });
-            if (on != null) { await JoinPeer(on); Done("La partida la lleva ahora " + on.Name + "."); return; }
+            if (on != null) { if (await JoinPeer(on)) Done("La partida la lleva ahora " + on.Name + "."); return; }
             if (best == null && info.open && said.Count == 0 &&
                 !Dialog.Ask(this, "Puede que falte lo último", "Quizá un amigo siguió la partida en su PC, y ahora ninguno contesta. Pídeles que abran el launcher y vuelve a pulsar JUGAR.\n\nSi enciendes tu copia, lo que avanzaran sin ti no estará.", "Encender mi copia", "Esperar", true)) { Done("Cuando tu amigo tenga el launcher abierto, vuelve a pulsar JUGAR."); return; }
             if (best != null && best.epoch > info.epoch)
@@ -461,6 +545,7 @@ partial class MainForm
         try { result = await Task.Run(() => key != null ? OpenTunnel(key, port) : OpenRouter(port)); party.Address = cfg.hostAddress; }
         catch (Exception e) { result = shut = "Tus amigos aún no pueden entrar. " + e.Message.Replace("\n", " "); }
         party.BeginHost();
+        if (shut == "" && Friends().Count == 0) result = "Ahora mándales el launcher a tus amigos.";
         Done(noSkins == null || !Game.HasSkins(game.Id) ? result : result + " Esta vez sin /skin: mira el registro.");
         Refresh_();
     }

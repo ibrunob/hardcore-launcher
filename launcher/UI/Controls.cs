@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-enum Look { Primary, Plain, Quiet, Nav }
+enum Look { Primary, Plain, Yes, Quiet, Nav }
 
 /// Botón de bloque: luz arriba, sombra abajo, y se hunde al pulsarlo.
 class BlockButton : Button
@@ -61,7 +61,7 @@ class BlockButton : Button
         }
         else
         {
-            Color face = !Enabled ? Theme.Panel : Look == Look.Primary ? Theme.Red : Theme.Line;
+            Color face = !Enabled ? Theme.Panel : Look == Look.Primary ? Theme.Red : Look == Look.Yes ? Theme.Mix(Theme.Green, Color.Black, 0.45) : Theme.Line;
             if (Enabled && over) face = Theme.Mix(face, Color.White, 0.10);
             Theme.Fill(g, face, 0, 0, Width, Height);
             if (Enabled)

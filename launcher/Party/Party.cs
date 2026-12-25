@@ -28,6 +28,7 @@ partial class Party
     {
         this.server = server;
         server.Door.Visitor = Visit;
+        server.Door.Gate = (name, direct) => Gate(name, direct);
     }
 
     public bool Hosting { get { return state == "host"; } }
@@ -99,6 +100,7 @@ partial class Party
             if (Hosting && (id == "" || id == Info.id) && Allowed(Info.id, who)) Attend(w, q, who);
             else w.Send(new { t = "no" });
         }
+        else if (op == "knock") w.Send(new { t = state == "idle" || Guest || (id != "" && id != Info.id) ? "gone" : state == "start" ? "wait" : Gate(who, true) });
     }
 
     object Describe(string id)
