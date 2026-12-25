@@ -6,17 +6,17 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 /// Añade el comando /skin al servidor: Fabric con el mod SkinsRestorer.
-/// Los jugadores no instalan nada; su Minecraft sigue siendo el normal.
+/// Los jugadores no instalan nada: funciona también con un Minecraft normal.
 static class Skins
 {
-    const string Meta = "https://meta.fabricmc.net/v2/versions/", Modrinth = "https://api.modrinth.com/v2/project/";
+    public const string Meta = "https://meta.fabricmc.net/v2/versions/", Modrinth = "https://api.modrinth.com/v2/project/";
 
     /// Descarga lo que falte y devuelve el .jar con el que arrancar el servidor.
     public static string Prepare(Game g, Action<string, double> progress)
     {
         progress("Preparando el comando /skin…", -1);
         string dir = Paths.Dir("versions", g.Id);
-        string loader = Newest(Json.Parse(Net.GetCached(Meta + "loader/" + g.Id, Path.Combine(dir, "fabric.json"))), "loader").Str("loader", "version");
+        string loader = Loader(g.Id);
         string installer = Newest(Json.Parse(Net.GetCached(Meta + "installer", Path.Combine(dir, "fabric-installer.json")))).Str("version");
         string jar = Path.Combine(dir, "fabric-" + loader + "-" + installer + ".jar");
         Net.DownloadAll(new[]
@@ -50,6 +50,12 @@ static class Skins
         string old = File.ReadAllText(file);
         string now = Regex.Replace(old, @"(offlineModeWarning:[ \t]*\r?\n(?:[ \t]*#.*\r?\n)*[ \t]*enabled:[ \t]*)true", "${1}false");
         if (now != old) File.WriteAllText(file, now);
+    }
+
+    /// El cargador de Fabric para esta versión, que es el mismo para el servidor y para el juego.
+    public static string Loader(string version)
+    {
+        return Newest(Json.Parse(Net.GetCached(Meta + "loader/" + version, Path.Combine(Paths.Dir("versions", version), "fabric.json"))), "loader").Str("loader", "version");
     }
 
     static object Newest(object list, params string[] path)

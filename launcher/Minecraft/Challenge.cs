@@ -10,8 +10,8 @@ using System.Threading;
 class Challenge
 {
     /// Lo que contesta el servidor a las órdenes de aquí. También lo usa el registro de log4j, para no escribir una línea por segundo.
-    public const string Noise = @"(System chat: )?((Created custom|Custom) bossbar .*|A bossbar already exists .*|Nothing changed\..*|Showing new (sub)?title .*|Changed title display .*|Played sound .*"
-        + @"|No (player|entity) was found|Test (passed|failed).*|#(cerca|dragon) has .*|Created new objective \[hcl\]|Set \[hcl\] for .*)";
+    public const string Noise = @"(System chat: )?(Removed custom bossbar .*|No bossbar exists .*|Nothing changed\..*|Showing new (sub)?title .*|Changed title display .*|Played sound .*"
+        + @"|No (player|entity) was found|Test (passed|failed).*|#(cerca|dragon) has .*|Created new objective \[hcl\]|Set \[hcl\] for .*|Set display slot sidebar\.team\..*)";
     static readonly Regex Quiet = new Regex("^" + Noise + "$");
     // Los avances que cumplen cada objetivo de Runs.Steps, como los escribe el servidor y como se guardan en el mundo.
     static readonly string[] Titles = { "Acquire Hardware", "We Need to Go Deeper", "A Terrible Fortress", "Into Fire", "Eye Spy", "The End?", "Free the End" };
@@ -24,9 +24,11 @@ class Challenge
     readonly Causes causes;
     readonly HashSet<string> inside = new HashSet<string>();
     readonly Dictionary<string, Heard> heard = new Dictionary<string, Heard>(); // lo último que se ha dicho de cada uno
-    volatile bool closed, fresh; // ya no hay servidor; ha entrado alguien y le falta la barra
-    /// Se está pasando a otro mundo: aquí ya no corre el tiempo ni se pierde nada.
-    public volatile bool Held;
+    volatile bool closed, held; // ya no hay servidor; se está pasando a otro mundo
+
+    // El tiempo del intento: corre aquí, con alguien dentro, y se le da al juego de cada uno para que lo enseñe.
+    readonly object pace = new object();
+    readonly Stopwatch clock = Stopwatch.StartNew(); long counted; bool running;
 
     // El dragón, por si muere sin que nadie se lleve el avance (con una cama, por ejemplo).
     bool near, alive; int gone; long goneAt;
@@ -55,52 +57,56 @@ class Challenge
     public void Begin()
     {
         send("scoreboard objectives add hcl dummy");
-        send("bossbar add hcl:reto " + Deaths.Text("Hardcore", "white"));
-        send("bossbar set hcl:reto max " + Runs.Steps.Length);
-        Show();
+        send("bossbar remove hcl:reto"); // la que ponían las versiones anteriores se queda guardada en el mundo
+        // El juego recibe lo que hay en los huecos de los equipos, pero sin equipos no lo enseña: solo lo ve el mod del cronómetro.
+        send("scoreboard objectives setdisplay sidebar.team.dark_gray hcl");
+        Score("hito", Run.step);
+        Tell(true);
         Proxy.Spawn(Loop);
     }
     /// El servidor se ha cerrado.
-    public void Close() { closed = true; save(); }
+    public void Close() { closed = true; Tell(true); save(); }
 
-    string Text()
+    /// Se está pasando a otro mundo: aquí ya no corre el tiempo ni se pierde nada.
+    public bool Held { get { return held; } set { held = value; Tell(true); } }
+
+    void Score(string name, long n) { send("scoreboard players set #" + name + " hcl " + Math.Min(n, int.MaxValue)); }
+
+    /// Pone el tiempo al día. Devuelve las milésimas que lleva el intento.
+    long Count()
     {
-        if (Run.won) return "Superado en " + Runs.Clock(Run.wonAt);
-        return "Intento " + Run.n + " \u00B7 " + Runs.Clock(Run.played) + (Run.step < Runs.Steps.Length ? " \u00B7 " + Runs.Steps[Run.step] : "") + (Run.rules.lives > 1 ? " \u00B7 \u2764 " + Run.LivesLeft : "");
+        lock (pace)
+        {
+            long now = clock.ElapsedMilliseconds, passed = Math.Min(now - counted, 5000); // si el PC se suspende, ese rato no se ha jugado
+            counted = now;
+            lock (Runs.Gate) { if (running) Run.Add(passed); return Run.Ms(); }
+        }
     }
-    void Show()
+    /// Cuenta, mira si hay que seguir contando y se lo dice al juego: con always, siempre; si no, solo mientras corre. True si está contando.
+    bool Tell(bool always)
     {
-        send("bossbar set hcl:reto color " + (Run.won ? "green" : "red"));
-        send("bossbar set hcl:reto value " + Run.step);
-        send("bossbar set hcl:reto name " + Deaths.Text(Text(), Run.won ? "green" : "white"));
+        lock (pace)
+        {
+            long ms = Count(); bool before = running;
+            lock (inside) running = !closed && !held && inside.Count > 0;
+            // Sin nadie dentro no se manda nada, y así el servidor puede pausarse.
+            if (always || running != before || (running && !Run.won)) { Score("tiempo", Run.won ? Run.WonMs() : ms); Score("estado", Run.won ? 2 : running ? 1 : 0); }
+            return running;
+        }
     }
 
     void Loop()
     {
-        var clock = Stopwatch.StartNew(); long ms = 0; bool playing = false;
         for (int i = 1; !closed; i++)
         {
-            Thread.Sleep(Math.Max(100, 1000 - (int)ms)); // justo al cumplirse el segundo, para que la barra no se salte ninguno
-            long passed = Math.Min(clock.ElapsedMilliseconds, 5000); clock.Restart(); // si el PC se suspende, ese rato no se ha jugado
+            Thread.Sleep(1000);
             string late = null;
             lock (heard) if (verdict != null && (DateTime.UtcNow - asked).TotalSeconds > 5) { late = verdict; verdict = null; }
             if (late != null) Lost(late);
-            string[] here; lock (inside) here = inside.ToArray();
-            if (closed || here.Length == 0 || Held)
-            {
-                // Sin nadie dentro no se manda nada, y así el servidor puede pausarse.
-                if (playing) save();
-                playing = false; ms = 0; near = alive = false; gone = 0;
-                continue;
-            }
-            if (!playing) { playing = true; passed = Math.Min(passed, 1000); }
-            ms += passed;
-            lock (Runs.Gate) Run.played += ms / 1000;
-            ms %= 1000;
+            if (closed || !Tell(false)) { near = alive = false; gone = 0; continue; }
             if (i % 10 == 0) save();
 
-            if (fresh || i % 10 == 0) { fresh = false; send("bossbar set hcl:reto players @a"); }
-            if (!Run.won) send("bossbar set hcl:reto name " + Deaths.Text(Text(), "white"));
+            string[] here; lock (inside) here = inside.ToArray();
             // Quien muere en hardcore reaparece de espectador: en cuanto lo hace, vuelve a la partida.
             foreach (string n in Run.fallen) if (here.Contains(n)) send("gamemode survival @a[name=" + n + ",gamemode=spectator]");
             if (Run.step >= Ids.Length && !Run.won && i % 5 == 0) Look();
@@ -143,7 +149,9 @@ class Challenge
         {
             string n = m.Groups[1].Value; bool into = m.Groups[2].Value == "joined";
             lock (inside) if (into) inside.Add(n); else inside.Remove(n);
-            if (into) { lock (Runs.Gate) if (!Run.players.Contains(n)) Run.players = Run.players.Concat(new[] { n }).ToList(); fresh = true; save(); }
+            if (into) lock (Runs.Gate) if (!Run.players.Contains(n)) Run.players = Run.players.Concat(new[] { n }).ToList();
+            Tell(true);
+            save();
             return;
         }
         m = Regex.Match(line, @"^\w{3,16} has (?:made the advancement|reached the goal|completed the challenge) \[(.+)\]$");
@@ -151,9 +159,10 @@ class Challenge
         {
             int i = Array.IndexOf(Titles, m.Groups[1].Value);
             if (i < 0 || Run.won || Held || i < Run.step) return;
-            if (i == Titles.Length - 1) { Win(Run.played); return; }
-            lock (Runs.Gate) Run.step = i + 1;
-            save(); Show();
+            long now = Count();
+            if (i == Titles.Length - 1) { Win(now); return; }
+            Reach(i + 1, now);
+            save();
             return;
         }
         if (line == "" || "<[*".IndexOf(line[0]) >= 0) return;
@@ -170,6 +179,14 @@ class Challenge
         }
     }
 
+    /// Objetivo cumplido: el cronómetro lo enseña un momento con su tiempo.
+    void Reach(int step, long ms)
+    {
+        lock (Runs.Gate) Run.step = step;
+        Score("cuando", ms);
+        Score("hito", step);
+    }
+
     /// El marcador confirma que ha muerto alguien. El mensaje con la causa ha llegado un poco antes.
     public void Dead(string name)
     {
@@ -180,6 +197,7 @@ class Challenge
             if (heard.TryGetValue(name, out h) && (DateTime.UtcNow - h.When).TotalSeconds < 5) cause = h.Text;
             heard.Remove(name);
         }
+        Count();
         lock (Runs.Gate)
         {
             Run.deaths = Run.deaths.Concat(new[] { new Run.Death { name = name, cause = cause, at = Run.played } }).ToList();
@@ -211,13 +229,13 @@ class Challenge
     void Seen(string what, bool any)
     {
         if (what == "cerca") { near = any; return; }
-        string dead; bool win;
+        string dead; bool win; long now = Count();
         lock (heard)
         {
             // Solo vale si no se ha dejado de estar cerca: al llegar, el dragón tarda un poco en aparecer.
             if (!near) { alive = false; gone = 0; }
             else if (any) { alive = true; gone = 0; }
-            else if (alive && ++gone == 1) goneAt = Run.played;
+            else if (alive && ++gone == 1) goneAt = now;
             dead = verdict; verdict = null;
             win = gone >= 2 || (gone > 0 && dead != null);
         }
@@ -233,16 +251,19 @@ class Challenge
         else if (dead != null) Lost(dead);
     }
 
-    void Win(long at)
+    /// ms son las milésimas del intento al caer el dragón.
+    void Win(long ms)
     {
         lock (Runs.Gate)
         {
             if (Run.won) return;
-            Run.won = true; Run.wonAt = at; Run.step = Runs.Steps.Length;
+            Run.won = true; Run.wonAt = ms / 1000; Run.wonMs = (int)(ms % 1000);
         }
-        save(); Show();
+        Reach(Runs.Steps.Length, ms);
+        Tell(true);
+        save();
         send("title @a times 10 140 30");
-        send("title @a subtitle " + Deaths.Text("Hab\u00E9is matado al drag\u00F3n en " + Runs.Clock(at), "white"));
+        send("title @a subtitle " + Deaths.Text("Hab\u00E9is matado al drag\u00F3n en " + Runs.Clock(ms / 1000), "white"));
         send("title @a title " + Deaths.Text("\u00A1Superado!", "green"));
         send("execute as @a at @s run playsound minecraft:ui.toast.challenge_complete master @s");
         Won();

@@ -5,7 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -47,6 +49,8 @@ class Game
     public static bool HasReplays(string id) { return Number(id) >= new Version(26, 4); }
     /// El de la vida compartida.
     public static bool HasShared(string id) { return Number(id) >= new Version(26, 1); }
+    /// El del cronómetro, que es el único que lleva el juego de cada uno.
+    public static bool HasTimer(string id) { return Number(id) >= new Version(26, 1); }
 
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
     public static string InstalledId()
@@ -83,6 +87,73 @@ class Game
             return new FileJob("https://resources.download.minecraft.net/" + h.Substring(0, 2) + "/" + h,
                 Path.Combine(objects, h.Substring(0, 2), h), h, long.Parse(o.Str("size")));
         }), "Sonidos y recursos", progress);
+
+        fabric = null;
+        if (!HasTimer(Id) || failed == Id) return;
+        try { fabric = Fabric(progress); }
+        catch (Exception) { } // sin Fabric para esta versión, o sin poder descargarlo, se juega igual
+    }
+
+    // ---------- el cronómetro ----------
+
+    /// Con qué se abre el juego para que cargue el mod del cronómetro. Null si se abre el normal.
+    object fabric;
+    /// La versión en la que el juego no ha llegado a abrirse con el mod: hasta reiniciar el launcher va sin él.
+    static volatile string failed;
+    /// El juego se ha cerrado al arrancar por culpa del mod. Si se vuelve a abrir, irá sin él.
+    public volatile bool Fell;
+
+    object Fabric(Action<string, double> progress)
+    {
+        string loader = Skins.Loader(Id);
+        object p = Json.Parse(Net.GetCached(Skins.Meta + "loader/" + Id + "/" + loader + "/profile/json", Path.Combine(Paths.Dir("versions", Id), "fabric-juego.json")));
+        Net.DownloadAll(p.Arr("libraries").Select(l =>
+        {
+            string file = MavenPath(l), url = l.Str("url") + file.Replace('\\', '/'), path = Path.Combine(Paths.Dir("libraries"), file), sha1 = l.Str("sha1");
+            // Del propio cargador no viene el hash en la lista, pero está al lado del archivo.
+            if (sha1 == null) sha1 = Regex.Match(Net.GetCached(url + ".sha1", Path.Combine(Directory.CreateDirectory(Path.GetDirectoryName(path)).FullName, Path.GetFileName(path) + ".sha1")), "^[0-9a-f]{40}").Value;
+            return Untouched(new FileJob(url, path, sha1, long.Parse(l.Str("size") ?? "-1")));
+        }).ToList(), "Cronómetro", progress);
+        return p;
+    }
+    /// «grupo:nombre:versión» → grupo\nombre\versión\nombre-versión.jar
+    static string MavenPath(object lib)
+    {
+        string[] n = lib.Str("name").Split(':');
+        return Path.Combine(n[0].Replace('.', '\\'), n[1], n[2], n[1] + "-" + n[2] + ".jar");
+    }
+
+    static FileStream modLock;
+    /// Con Fabric cualquiera podría meter otro mod, y los hay de rayos X. En vez de la carpeta «mods» lee esta, que solo tiene el del
+    /// cronómetro: Windows no deja añadirle nada y, mientras el launcher esté abierto, tampoco cambiar el archivo ni la carpeta.
+    static string LockMods()
+    {
+        string dir = Paths.Dir("cronometro"), jar = Path.Combine(dir, "cronometro.jar");
+        byte[] mine;
+        using (var from = typeof(Game).Assembly.GetManifestResourceStream("speedrun.jar"))
+        using (var m = new MemoryStream()) { from.CopyTo(m); mine = m.ToArray(); }
+        if (modLock == null)
+        {
+            Closed(dir, false);
+            foreach (string d in Directory.GetDirectories(dir)) Directory.Delete(d, true);
+            foreach (string f in Directory.GetFiles(dir)) if (f != jar) File.Delete(f);
+            if (!File.Exists(jar) || !File.ReadAllBytes(jar).SequenceEqual(mine)) File.WriteAllBytes(jar, mine);
+            modLock = new FileStream(jar, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        Closed(dir, true);
+        var now = new byte[modLock.Length];
+        modLock.Position = 0;
+        modLock.Read(now, 0, now.Length);
+        if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0 || Directory.GetFileSystemEntries(dir).Length != 1 || !now.SequenceEqual(mine)) throw new IOException("Hay algo más en " + dir);
+        return dir;
+    }
+    /// Prohíbe crear nada en la carpeta, o lo vuelve a permitir.
+    static void Closed(string dir, bool yes)
+    {
+        var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories, AccessControlType.Deny);
+        var acl = Directory.GetAccessControl(dir, AccessControlSections.Access);
+        if (yes) acl.AddAccessRule(rule); else acl.RemoveAccessRule(rule);
+        Directory.SetAccessControl(dir, acl);
     }
 
     void InstallJava(Action<string, double> progress)
@@ -139,7 +210,9 @@ class Game
         string natives = Paths.Dir("versions", Id, "natives");
         foreach (string d in new[] { "java", "jna", "lwjgl", "netty" }) Directory.CreateDirectory(Path.Combine(natives, d));
         WriteFirstOptions();
-        string noPacks = LockPacks();
+        string noPacks = LockPacks(), mods = null;
+        if (fabric != null && failed != Id) try { mods = LockMods(); } catch (Exception) { }
+        object with = mods == null ? null : fabric;
 
         var vars = new Dictionary<string, string>
         {
@@ -147,20 +220,27 @@ class Game
             { "clientid", "" }, { "user_type", "msa" }, { "version_name", Id }, { "version_type", json.Str("type") },
             { "game_directory", Paths.Game }, { "assets_root", Paths.Dir("assets") }, { "assets_index_name", json.Str("assetIndex", "id") },
             { "natives_directory", natives }, { "launcher_name", "HardcoreLauncher" }, { "launcher_version", "1.0" },
-            { "classpath", string.Join(";", Libraries().Select(LibPath).Concat(new[] { ClientJar })) },
+            { "classpath", string.Join(";", with.Arr("libraries").Select(l => Path.Combine(Paths.Dir("libraries"), MavenPath(l))).Concat(Libraries().Select(LibPath)).Concat(new[] { ClientJar })) },
             { "quickPlayMultiplayer", address }
         };
         var args = Args(json.Arr("arguments", "default-user-jvm"))
             .Concat(Args(json.Arr("arguments", "jvm")))
-            .Concat(new[] { json.Str("mainClass") })
+            .Concat(Args(with.Arr("arguments", "jvm")))
+            .Concat(with == null ? new string[0] : new[] { "-Dfabric.modsFolder=" + mods, "-Dfabric.noGui=true" })
+            .Concat(new[] { with.Str("mainClass") ?? json.Str("mainClass") })
             .Concat(Args(json.Arr("arguments", "game")))
             .Concat(new[] { "--resourcePackDir", noPacks })
             .Select(a => vars.Aggregate(a, (x, kv) => x.Replace("${" + kv.Key + "}", kv.Value)));
 
-        return Process.Start(new ProcessStartInfo(Java(true), string.Join(" ", args.Select(Quote)))
-        {
-            WorkingDirectory = Paths.Game, UseShellExecute = false
-        });
+        var start = new ProcessStartInfo(Java(true), string.Join(" ", args.Select(Quote))) { WorkingDirectory = Paths.Game, UseShellExecute = false };
+        // Java añade a la orden lo que haya en estas variables, y por ahí también se podría colar otra carpeta de mods.
+        foreach (string v in new[] { "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS" }) start.EnvironmentVariables.Remove(v);
+        Fell = false;
+        DateTime began = DateTime.UtcNow;
+        var p = new Process { StartInfo = start, EnableRaisingEvents = true };
+        if (with != null) p.Exited += (o, e) => { if (p.ExitCode != 0 && (DateTime.UtcNow - began).TotalSeconds < 90) { failed = Id; Fell = true; } };
+        p.Start();
+        return p;
     }
 
     static FileStream packLock;
@@ -185,7 +265,7 @@ class Game
         using (var sha = SHA1.Create())
         using (var f = new FileStream(j.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             hash = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
-        if (hash != j.Sha1) File.Delete(j.Path);
+        if (j.Sha1 != null && hash != j.Sha1) File.Delete(j.Path);
         return j;
     }
 

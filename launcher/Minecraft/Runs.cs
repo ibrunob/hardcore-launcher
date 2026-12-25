@@ -33,12 +33,17 @@ class Run
     public int step;           // objetivos cumplidos: el siguiente es Runs.Steps[step]
     public bool won, over;     // dragón muerto; mundo ya cerrado
     public long wonAt;         // segundos jugados al ganar
+    public int ms, wonMs;      // las milésimas que faltan en played y en wonAt, para el cronómetro
     public Rules rules = new Rules();
     public List<Death> deaths = new List<Death>();
     public List<string> players = new List<string>();
     public List<string> fallen = new List<string>(); // han muerto con vidas de sobra y aún no han vuelto a la partida
 
     // Las listas no se modifican, se cambian por otras: así se pueden leer y guardar desde cualquier hilo.
+
+    public long Ms() { return played * 1000 + ms; }
+    public long WonMs() { return wonAt * 1000 + wonMs; }
+    public void Add(long more) { more += Ms(); played = more / 1000; ms = (int)(more % 1000); }
 
     public int LivesLeft { get { return Math.Max(0, rules.lives - deaths.Count); } }
 }
@@ -99,7 +104,8 @@ class Runs
         foreach (Run x in r.all)
         {
             x.n = Math.Max(1, Math.Min(x.n, 100000)); x.step = Math.Max(0, Math.Min(x.step, Steps.Length));
-            x.played = Math.Max(0, Math.Min(x.played, 100000000)); x.wonAt = Math.Max(0, Math.Min(x.wonAt, x.played)); x.start = Math.Max(0, Math.Min(x.start, Copy.Now));
+            x.played = Math.Max(0, Math.Min(x.played, 100000000)); x.ms = Math.Max(0, Math.Min(x.ms, 999));
+            x.wonAt = Math.Max(0, Math.Min(x.wonAt, x.played)); x.wonMs = Math.Max(0, Math.Min(x.wonMs, 999)); x.start = Math.Max(0, Math.Min(x.start, Copy.Now));
             x.version = Text(x.version, 40); x.rules = (x.rules ?? new Rules()).Clean();
             x.players = (x.players ?? new List<string>()).Where(Auth.ValidName).Distinct().Take(50).ToList();
             x.deaths = (x.deaths ?? new List<Run.Death>()).Where(d => d != null && Auth.ValidName(d.name)).Take(100).ToList();

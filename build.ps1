@@ -22,7 +22,7 @@ $w.Write([byte[]](0, 0, 0, 0)); $w.Write([uint16]1); $w.Write([uint16]32); $w.Wr
 $w.Write($png.ToArray()); $w.Close()
 
 $opts = '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', "/win32icon:$ico", "/win32manifest:$PSScriptRoot\launcher\app.manifest", "/out:$Out",
-    '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', "/resource:$PSScriptRoot\mods\tabheads.jar,tabheads.jar", "/resource:$PSScriptRoot\mods\replay.jar,replay.jar", "/resource:$PSScriptRoot\mods\sharedlife.jar,sharedlife.jar"
+    '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', "/resource:$PSScriptRoot\mods\tabheads.jar,tabheads.jar", "/resource:$PSScriptRoot\mods\replay.jar,replay.jar", "/resource:$PSScriptRoot\mods\sharedlife.jar,sharedlife.jar", "/resource:$PSScriptRoot\mods\speedrun.jar,speedrun.jar"
 if ($Define) { $opts += "/define:$Define" }
 $src = Get-ChildItem -Recurse "$PSScriptRoot\launcher" -Filter *.cs | ForEach-Object FullName
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
