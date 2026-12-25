@@ -17,11 +17,11 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 
 ## Lo que tienes que saber
 
-- **No hay que instalar nada más.** El launcher descarga Minecraft y Java por ti. Tus amigos juegan con su Minecraft normal, sin mods.
+- **No hay que instalar nada más.** El launcher descarga Minecraft y Java por ti. Tampoco tus amigos: cada launcher abre su propio Minecraft, ya listo.
 - **No hace falta tocar el router.** Los launchers se buscan solos entre ellos.
 - **Si quien aloja se cae, la partida sigue.** Los amigos guardan una copia del mundo y otro puede continuar.
 - **Se actualiza solo.** Si hay una versión nueva, el launcher te avisa con un botón para actualizar.
-- **Sin trampas.** No se pueden usar paquetes de texturas (resource packs), así nadie puede usar uno de rayos X.
+- **Sin trampas.** No se pueden usar paquetes de texturas (resource packs), ni añadir mods, así nadie puede usar uno de rayos X.
 - **Elige la versión.** Podéis jugar en la última o en cualquiera desde la 1.20.5. La elige quien aloja, y todos usan la misma.
 
 ## Guía de uso
@@ -59,7 +59,10 @@ La primera vez que entres te preguntará si quieres guardar una copia del mundo 
 
 ### 4. Ya dentro del juego
 
-- Arriba de la pantalla verás el **tiempo del intento** y el **siguiente objetivo**, desde conseguir hierro hasta matar al dragón. Cuando lo matéis, el reto queda **superado**.
+<img src="docs/captura-cronometro.png" width="60%" alt="El cronómetro en la esquina superior izquierda del juego, con el tiempo en el que se llegó al Nether debajo">
+
+- Arriba a la izquierda verás el **cronómetro** del intento, el mismo para todos (desde la 26.1). Al cumplir un objetivo, como llegar al Nether, sale debajo con su tiempo. Cuando matéis al dragón se para y el reto queda **superado**.
+- El **siguiente objetivo** está en el launcher, debajo del número de intento.
 - Si alguien muere y está activado **«Mundo nuevo si muere alguien»**, a todos les aparece automáticamente un mundo nuevo, sin cerrar Minecraft.
 - En el chat puedes escribir:
   - `/skin nombre` para cambiar tu skin (desde la 1.21.6).

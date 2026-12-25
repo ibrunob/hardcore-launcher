@@ -89,7 +89,7 @@ class VersionDialog : Dialog
 
     static string Note(string id, string world)
     {
-        string missing = !Game.HasSkins(id) ? "Sin /skin, vida compartida ni repeticiones." : !Game.HasShared(id) ? "Sin vida compartida ni repeticiones." : !Game.HasReplays(id) ? "Sin repeticiones de las muertes." : "";
+        string missing = !Game.HasSkins(id) ? "Sin /skin, cronómetro, vida compartida ni repeticiones." : !Game.HasTimer(id) ? "Sin cronómetro, vida compartida ni repeticiones." : !Game.HasReplays(id) ? "Sin repeticiones de las muertes." : "";
         string change = world == null || world == id ? "" : Game.Number(id) < Game.Number(world) ? "Habría que empezar otro mundo: el vuestro es de la " + world + "." : "Habría que actualizar vuestro mundo, que es de la " + world + ".";
         return (change + " " + missing).Trim();
     }

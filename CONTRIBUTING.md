@@ -40,7 +40,7 @@ Para probar sin tocar tus mundos, mira [Pruebas](#pruebas).
 | `launcher/Network` | Conexión directa, router y las dos puertas por las que pasa el juego |
 | `launcher/Party` | La partida entre varios PC: copias del mundo y relevo de host |
 | `launcher/UI` | La ventana |
-| `mods` | Mods propios del servidor: repeticiones y cabezas del Tab |
+| `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor, y el cronómetro (`speedrun`), que va en el juego de cada uno |
 
 Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede estropear.
 
@@ -57,6 +57,12 @@ Los launchers se conectan directamente entre sí con [dumbpipe](https://github.c
 5. Cada encendido lleva su hora. Si dos PC tienen la partida encendida a la vez, manda la más reciente y el otro se pasa a ella.
 
 Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
+
+## Cómo funciona el cronómetro
+
+- El tiempo lo cuenta el launcher de quien aloja (`Challenge.cs`) y solo corre con alguien dentro. Cada segundo lo apunta en un marcador que el juego recibe pero no enseña.
+- El mod `speedrun` lo lee y lo dibuja. Entre aviso y aviso corre con el reloj de cada PC, corregido poco a poco para que no salte.
+- Para cargarlo, el juego se abre con Fabric y una carpeta de mods cerrada (`Game.LockMods`), donde no se puede añadir nada. Si Fabric falta o falla, se abre el juego normal, sin cronómetro.
 
 ## Cómo funcionan las repeticiones
 

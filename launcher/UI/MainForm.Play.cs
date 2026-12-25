@@ -319,6 +319,7 @@ partial class MainForm
         p.Exited += (s, e) => UI(() =>
         {
             if (client != p) return; // se ha abierto otro
+            if (game.Fell && relay != null) { Launch(game); return; } // con el cronómetro no ha arrancado: se abre sin él
             if (relay != null) { relay.Close(); relay = null; }
             if (plain != null) { plain.Dispose(); plain = null; }
             if (party.Guest) party.Leave();
