@@ -4,7 +4,7 @@ Launcher para Windows con el que varios amigos intentan pasarse Minecraft en har
 
 <p>
   <img src="docs/captura-alojar.png" width="49%" alt="El launcher de quien aloja: intento 4, servidor encendido con tres jugadores dentro, la lista de quién puede entrar con las muertes de cada uno y los botones para invitar a los amigos">
-  <img src="docs/captura-unirse.png" width="49%" alt="El launcher de quien se une a un amigo: la dirección ya viene puesta y solo hay que pulsar JUGAR">
+  <img src="docs/captura-unirse.png" width="49%" alt="El launcher de quien se une a un amigo: la dirección ya puesta, un botón para copiar tu nombre y el interruptor para seguir jugando si se cae el host">
 </p>
 
 - **Sin instalar nada:** descarga Minecraft y Java de los servidores de Mojang. Los jugadores usan el juego normal, sin mods.
