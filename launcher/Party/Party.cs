@@ -47,6 +47,8 @@ partial class Party
     }
     /// La que se aloja en este PC, aunque ahora se esté llevando la de un amigo.
     public static string OwnId { get { var p = PartyInfo.Load(Path.Combine(Paths.Dir("server"), "partida.json")); return p == null ? "" : p.id; } }
+    /// La partida empieza de cero: las copias que tengan los amigos de los mundos de antes ya no valen.
+    public static void Forgotten() { var p = Live(); p.epoch = Math.Max(Copy.Now, p.epoch + 1); p.open = false; p.Save(LiveFile); }
     /// Lo que se recuerda de una partida ajena, o null.
     public static PartyInfo Recall(string id) { return PartyInfo.ValidId(id) && Directory.Exists(Path.Combine(Paths.Root, "relevo", id)) ? PartyInfo.Load(InfoFile(id)) : null; }
     public static bool Any { get { return Directory.Exists(Path.Combine(Paths.Root, "relevo")); } }

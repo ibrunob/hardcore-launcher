@@ -30,6 +30,7 @@ static class Skins
         HideWarning(Path.Combine(Paths.Server, "config", "skinsrestorer", "config.yml"));
         Own("tabheads.jar", Game.HasHeads(g.Id));
         Own("replay.jar", Game.HasReplays(g.Id));
+        Own("sharedlife.jar", Game.HasShared(g.Id)); // no hace nada si el mundo no se creó con esa regla
         File.WriteAllText(Path.Combine(Paths.Server, "fabric-server-launcher.properties"), "serverJar=" + Escape(g.ServerJar.Replace('\\', '/')) + "\n");
         return jar;
     }

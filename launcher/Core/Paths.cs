@@ -17,6 +17,7 @@ static class Paths
     public static string InServer(params string[] parts) { return Dir(new[] { "server" + Slot }.Concat(parts).ToArray()); }
     public static string Past { get { return Dir("mundos_anteriores" + Slot); } }
     public static string Deaths { get { return Path.Combine(Dir(), "muertes" + Slot + ".json"); } }
+    public static string Runs { get { return Path.Combine(Dir(), "historial" + Slot + ".json"); } }
     public static string World { get { return Path.Combine(Server, WorldName); } }
 
     // Cada mundo va en su carpeta: el siguiente se crea mientras el anterior sigue abierto.

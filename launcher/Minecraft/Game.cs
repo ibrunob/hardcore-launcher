@@ -45,6 +45,8 @@ class Game
     public static bool HasHeads(string id) { return Number(id) >= new Version(26, 1); }
     /// El de las repeticiones está escrito para la 26.4.
     public static bool HasReplays(string id) { return Number(id) >= new Version(26, 4); }
+    /// El de la vida compartida.
+    public static bool HasShared(string id) { return Number(id) >= new Version(26, 1); }
 
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
     public static string InstalledId()

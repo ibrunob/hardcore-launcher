@@ -112,7 +112,7 @@ partial class Party
         {
             id = Info.id, epoch = Info.epoch, seq = s != null && s.epoch == Info.epoch ? s.seq + 1 : 1, world = Paths.WorldName, version = ServerHost.WorldVersion,
             friends = string.Join(", ", Friends()), past = ServerHost.PastWorlds, deaths = server.AllDeaths, taken = Copy.Now,
-            since = (long)(ServerHost.WorldSince.ToUniversalTime() - Copy.Epoch).TotalSeconds
+            since = ServerHost.WorldStart, runs = server.Runs.Clone()
         };
     }
 

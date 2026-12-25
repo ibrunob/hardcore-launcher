@@ -117,6 +117,66 @@ class Toggle : CheckBox
     }
 }
 
+/// Vidas del equipo: tantos corazones como se pulsen, o con las flechas y los números.
+class HeartPicker : Control
+{
+    const int Max = 5;
+    int value = 1, over;
+    public HeartPicker()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+        TabStop = true; Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.Slider;
+    }
+    public int Value
+    {
+        get { return value; }
+        set
+        {
+            value = Math.Max(1, Math.Min(value, Max)); if (value == this.value) return;
+            this.value = value; Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+    }
+    class Spoken : ControlAccessibleObject
+    {
+        readonly HeartPicker of;
+        public Spoken(HeartPicker of) : base(of) { this.of = of; }
+        public override string Value { get { return of.Value + ""; } set { int n; if (int.TryParse(value, out n)) of.Value = n; } }
+    }
+    protected override AccessibleObject CreateAccessibilityInstance() { return new Spoken(this); }
+
+    int At(int x) { return Math.Max(1, Math.Min(x * Max / Math.Max(1, Width) + 1, Max)); }
+    protected override void OnMouseMove(MouseEventArgs e) { if (At(e.X) != over) { over = At(e.X); Invalidate(); } base.OnMouseMove(e); }
+    protected override void OnMouseLeave(EventArgs e) { over = 0; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Focus(); Value = At(e.X); } base.OnMouseDown(e); }
+    protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        Keys k = e.KeyCode;
+        if (k == Keys.Left || k == Keys.Down) Value--;
+        else if (k == Keys.Right || k == Keys.Up) Value++;
+        else if (k == Keys.Home) Value = 1;
+        else if (k == Keys.End) Value = Max;
+        else if (k >= Keys.D1 && k < Keys.D1 + Max) Value = k - Keys.D0;
+        else if (k >= Keys.NumPad1 && k < Keys.NumPad1 + Max) Value = k - Keys.NumPad0;
+        base.OnKeyDown(e);
+    }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; int px = Theme.S(g, 3), u = Theme.S(g, 2), cell = Width / Max;
+        Theme.Fill(g, Parent.BackColor, 0, 0, Width, Height);
+        for (int i = 0; i < Max; i++)
+        {
+            int x = i * cell + (cell - 7 * px) / 2, y = (Height - 7 * px) / 2;
+            if (over > 0 && i < over && i >= value) Theme.Fill(g, Theme.Panel, i * cell, 0, cell, Height);
+            Theme.DrawHeart(g, x, y, px, i < value);
+        }
+        if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, u)) g.DrawRectangle(p, u / 2f, u / 2f, Width - u, Height - u);
+    }
+}
+
 /// Campo de texto con borde propio, que se ilumina al escribir y se pone rojo si el valor no vale.
 class Field : Panel
 {
@@ -153,7 +213,7 @@ class Meter : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         SystemParametersInfo(0x1042, 0, ref animate, 0); // «Mostrar animaciones en Windows»
         timer.Tick += (s, e) => { step++; Invalidate(); };
-        AccessibleRole = AccessibleRole.ProgressBar;
+        AccessibleRole = AccessibleRole.ProgressBar; TabStop = false;
     }
     public double Value
     {

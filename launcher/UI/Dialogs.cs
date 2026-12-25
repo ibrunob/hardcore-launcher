@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 /// Aviso o pregunta con el aspecto del launcher, en vez de la ventana gris de Windows.
@@ -83,10 +84,48 @@ class VersionDialog : Dialog
 
     static string Note(string id, string world)
     {
-        string missing = !Game.HasSkins(id) ? "Sin /skin ni repeticiones de las muertes." : !Game.HasReplays(id) ? "Sin repeticiones de las muertes." : "";
+        string missing = !Game.HasSkins(id) ? "Sin /skin, vida compartida ni repeticiones." : !Game.HasShared(id) ? "Sin vida compartida ni repeticiones." : !Game.HasReplays(id) ? "Sin repeticiones de las muertes." : "";
         string change = world == null || world == id ? "" : Game.Number(id) < Game.Number(world) ? "Habría que empezar otro mundo: el vuestro es de la " + world + "." : "Habría que actualizar vuestro mundo, que es de la " + world + ".";
         return (change + " " + missing).Trim();
     }
+}
+
+/// Reglas del próximo mundo, y de los que vengan detrás.
+class RulesDialog : Dialog
+{
+    readonly HeartPicker lives = new HeartPicker { AccessibleName = "Vidas del equipo" };
+    readonly Toggle shared = new Toggle("Vida compartida") { Far = true, Font = Theme.Strong };
+    readonly Field seed = new Field("Al azar");
+    readonly ToolTip tip = new ToolTip();
+    public Rules Value { get { return new Rules { lives = lives.Value, shared = shared.Checked, seed = seed.Box.Text }.Clean(); } }
+
+    /// world: ya hay un mundo, y aceptar es dejarlo por otro. canShare: la versión con la que se va a jugar admite la vida compartida.
+    public RulesDialog(Rules now, bool world, bool running, bool canShare)
+        : base(world ? "¿Empezar otro mundo?" : "Reglas del mundo", world ? (running ? "Se para el servidor y sale todo el mundo. " : "") + "El actual se guarda en «mundos_anteriores»." : "",
+            world ? "Empezar otro" : "Guardar", world ? "Seguir en este" : "Cancelar", 146)
+    {
+        lives.Value = now.lives; shared.Checked = now.shared && canShare; seed.Box.Text = now.seed;
+        if (!canShare) { shared.Text = "Vida compartida (desde la 26.1)"; shared.Enabled = false; }
+        int y = bottom + 14;
+        Caption("Vidas del equipo", y); lives.SetBounds(269, y + 2, 160, 36);
+        shared.SetBounds(24, y + 46, 400, 40);
+        Caption("Semilla", y + 92); seed.SetBounds(224, y + 94, 200, 36);
+        Controls.Add(lives); Controls.Add(shared); Controls.Add(seed);
+        seed.Box.MaxLength = 40; seed.Box.AccessibleName = "Semilla";
+        // Lo que no vale en una semilla no llega a escribirse.
+        seed.Box.TextChanged += (s, e) =>
+        {
+            string t = Regex.Replace(seed.Box.Text, @"[^\w \-]", ""); if (t == seed.Box.Text) return;
+            int at = Math.Max(0, seed.Box.SelectionStart - (seed.Box.TextLength - t.Length)); seed.Box.Text = t; seed.Box.SelectionStart = at;
+        };
+        tip.SetToolTip(lives, "Muertes que aguantáis entre todos antes de perder el mundo");
+        tip.SetToolTip(shared, "El daño que recibe uno lo recibís todos");
+        tip.SetToolTip(seed.Box, "Se repite en cada intento");
+        Theme.Fit(this);
+        lives.TabIndex = 0; shared.TabIndex = 1; seed.TabIndex = 2; ok.TabIndex = 3; no.TabIndex = 4; ActiveControl = lives;
+        if (world) AcceptButton = null; // que un Intro en la semilla no se lleve el mundo por delante
+    }
+    void Caption(string text, int y) { Controls.Add(new Label { Text = text, Font = Theme.Strong, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, y, 190, 40) }); }
 }
 
 /// Pide el nombre de jugador.

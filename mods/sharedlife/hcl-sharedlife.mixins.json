@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "hcl.sharedlife.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": { "defaultRequire": 0 },
+  "server": ["FoodMixin", "HealthMixin"]
+}

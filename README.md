@@ -6,6 +6,10 @@ Launcher para Windows con el que varios amigos intentan pasarse Minecraft en har
   <img src="docs/captura-alojar.png" width="49%" alt="El launcher de quien aloja: intento 4, servidor encendido con tres jugadores dentro, la lista de quién puede entrar con las muertes de cada uno y los botones para invitar a los amigos">
   <img src="docs/captura-unirse.png" width="49%" alt="El launcher de quien se une a un amigo: la dirección ya puesta, un botón para copiar tu nombre y el interruptor para seguir jugando si se cae el host">
 </p>
+<p>
+  <img src="docs/captura-historial.png" width="49%" alt="El historial: cada intento con los objetivos cumplidos, el tiempo jugado, quién murió y de qué, y el récord marcado con una copa">
+  <img src="docs/captura-superado.png" width="49%" alt="Un reto superado: el rótulo SUPERADO con el tiempo total y una bandera verde en el paisaje">
+</p>
 
 - **Sin instalar nada:** descarga Minecraft y Java de los servidores de Mojang. Los jugadores usan el juego normal, sin mods.
 - **Sin abrir puertos:** los launchers se conectan directamente entre sí con [dumbpipe](https://github.com/n0-computer/dumbpipe). Si sus redes no lo permiten, pasan por un relé público.
@@ -13,6 +17,9 @@ Launcher para Windows con el que varios amigos intentan pasarse Minecraft en har
 - **Se actualiza solo:** al abrirse mira si hay una release nueva en este repositorio y ofrece instalarla.
 - **Con la versión que queráis:** la última o cualquiera desde la 1.20.5. La elige quien aloja en «Versión», dentro de «Este mundo», y los demás abren la misma. `/skin` funciona desde la 1.21.6, las cabezas del Tab desde la 26.1 y las repeticiones desde la 26.4.
 - **Repeticiones de las muertes:** cuando alguien muere, todos ven cómo ha sido mientras se crea el mundo nuevo. [Cómo funcionan](#repeticiones-de-las-muertes).
+- **Historial de intentos:** cuánto durasteis, hasta dónde llegasteis, quién murió y de qué, y vuestro récord. Se puede reiniciar todo a cero.
+- **Cronómetro y objetivos:** arriba de la pantalla salen el tiempo del intento y lo siguiente que hay que hacer, del hierro al dragón. Al matarlo, el reto queda superado.
+- **Reglas opcionales:** varias vidas para el equipo, vida compartida entre todos (desde la 26.1) y semilla elegida. [Cómo funcionan](#reglas-del-mundo).
 - **Sin resource packs:** el juego se abre sin poder cargar ni añadir ninguno, para que nadie use uno de rayos X.
 - **En el juego:** `/skin nombre` cambia la skin y `/muertes` vuelve a poner las muertes. Hay marcador de muertes, y vidas y cabezas en el Tab.
 
@@ -34,6 +41,16 @@ Sirven para ver qué ha pasado cuando se acaba un intento, aunque estuvieras en 
 
 - Cada repetición solo se puede ver con la misma versión exacta de Minecraft con la que se grabó. Las demás siguen en la lista, pero sin botón.
 - De momento no viajan con el relevo de host: cada PC tiene las de las muertes que ocurrieron mientras llevaba la partida.
+
+## Reglas del mundo
+
+Se eligen al empezar otro mundo y valen también para los siguientes.
+
+- **Vidas del equipo:** de 1 a 5. Mientras queden, quien muere pulsa «Observar mundo» y vuelve a la partida. Con la última se acaba el intento.
+- **Vida compartida:** todos tenéis la misma barra. Los golpes y las curas de uno los notan los demás. Si llega a cero muere solo quien recibió el golpe y, si quedan vidas, el resto sigue con la barra llena.
+- **Semilla:** vacía es al azar. Si se pone una, se repite en cada intento.
+
+El tiempo solo cuenta con alguien dentro. El historial viaja con la copia del mundo, así que no se pierde si la partida cambia de PC.
 
 ## Compilar
 

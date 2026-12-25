@@ -401,7 +401,18 @@ partial class MainForm
             cfg.version = d.Value; cfg.Save();
         }
         string want = cfg.version == "" ? ids[0] : cfg.version;
-        Done(world == null || world == want ? "" : "Al pulsar JUGAR te preguntará qué hacer con el mundo.");
+        if (DropShared()) Done("Sin vida compartida: hace falta la 26.1.");
+        else Done(world == null || world == want ? "" : "Al pulsar JUGAR te preguntará qué hacer con el mundo.");
+    }
+
+    /// La última siempre admite la vida compartida; una elegida, según cuál.
+    bool CanShare { get { return cfg.version == "" || Game.HasShared(cfg.version); } }
+    /// La apaga si con la versión elegida no se puede. True si estaba puesta.
+    bool DropShared()
+    {
+        if (CanShare || !server.Runs.next.shared) return false;
+        server.Runs.next.shared = false; server.SaveRuns();
+        return true;
     }
 
     /// La versión elegida, salvo que el mundo sea de otra: actualizarlo no tiene vuelta atrás y bajarlo no se puede, así que se pregunta.
@@ -528,9 +539,17 @@ partial class MainForm
         if (ok && !closing) Standby().ContinueWith(t => { });
     }
 
-    bool resetPending;
-    async void OnDeath(string name)
+    void OnDeath(string name)
     {
+        var now = server.Runs.Now(); int left = now == null || now.won || now.rules.lives < 2 ? 0 : now.LivesLeft;
+        if (left > 0) note = "Ha muerto " + name + ". " + (left == 1 ? "Queda 1 vida." : "Quedan " + left + " vidas.");
+        Refresh_();
+    }
+
+    bool resetPending;
+    async void OnLost(string name)
+    {
+        Refresh_();
         if (!cfg.autoReset || resetPending || !server.Running) return;
         resetPending = true;
         try
@@ -549,10 +568,27 @@ partial class MainForm
 
     async Task NewWorld()
     {
-        if (!Dialog.Ask(this, "¿Empezar otro mundo?", (server.Running ? "Se para el servidor y sale todo el mundo. " : "") + "El actual se guarda en «mundos_anteriores».", "Empezar otro", "Seguir en este", true)) return;
+        bool world = ServerHost.HasWorld;
+        using (var d = new RulesDialog(server.Runs.next, world, server.Running, CanShare))
+        {
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            server.Runs.next = d.Value; server.SaveRuns();
+        }
+        if (!world) return;
         await StopServer();
         if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
         await Task.Run(() => ServerHost.ArchiveWorld());
         Done("Pulsa JUGAR para crear el mundo nuevo.");
+    }
+
+    async Task WipeAll()
+    {
+        if (!Dialog.Ask(this, "¿Reiniciar todo?", (server.Running ? "Se para el servidor y sale todo el mundo. " : "") + "Se borran todos los mundos, el historial y las muertes con sus repeticiones. Volvéis al intento 1.", "Borrar todo", "Cancelar", true)) return;
+        await StopServer();
+        if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
+        Status("Borrando los intentos…");
+        await Task.Run(() => server.Wipe());
+        pastPanel.Visible = false;
+        Done("Todo a cero. Pulsa JUGAR para el intento 1.");
     }
 }

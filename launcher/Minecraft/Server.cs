@@ -25,7 +25,9 @@ class ServerHost
     {
         public Process P; public int Port;
         public volatile bool Replay, Seen; // tiene el mod de repeticiones; ya se ha visto entera una vez
+        public volatile bool Shared, Alone; // el mod de vida compartida va; hacía falta y no va
         public volatile bool Closing; // ha empezado a pararse
+        public Challenge Challenge;
     }
     Box cur, next;
 
@@ -40,13 +42,26 @@ class ServerHost
     /// Ha muerto un jugador (su nombre).
     public event Action<string> Died = delegate { };
 
+    /// El historial de intentos, con las reglas del próximo mundo. Quien lo cambie, que llame a SaveRuns.
+    public Runs Runs { get { return runs; } }
+    public void SaveRuns() { lock (Runs.Gate) runs.Save(Paths.Runs); }
+    // Estático porque los mundos también se archivan sin servidor.
+    static volatile Runs runs;
+    /// Intento perdido: ha muerto quien gastaba la última vida del equipo (su nombre).
+    public event Action<string> Lost = delegate { };
+    /// Ha muerto el dragón.
+    public event Action Won = delegate { };
+
     public ServerHost()
     {
+        runs = Runs.Load(Paths.Runs);
         deaths = new Deaths();
-        deaths.Died += n => Died(n);
     }
 
     public bool Running { get { return cur != null && !cur.P.HasExited; } }
+
+    /// Este mundo debería ir con vida compartida, pero cada uno tiene la suya.
+    public bool Unshared { get { return Running && cur.Alone; } }
 
     /// Quién está dentro ahora mismo.
     public string[] Online { get { return Running ? proxy.Players.Select(p => p.Name).Distinct().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray() : new string[0]; } }
@@ -63,6 +78,38 @@ class ServerHost
     static string PastFile { get { return Path.Combine(Paths.Server, "intentos.txt"); } }
     static string ReadText(string f) { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }
     public static DateTime WorldSince { get { return Directory.GetCreationTime(Paths.World); } }
+    /// Lo mismo, como Copy.Now. Es lo que dice si un intento del historial es el de este mundo.
+    public static long WorldStart { get { return Seconds(Paths.World); } }
+    static long Seconds(string dir) { return (long)(Directory.GetCreationTimeUtc(dir) - Copy.Epoch).TotalSeconds; }
+
+    /// Prepara la carpeta de un mundo que se va a crear. La fecha se pone a mano: Windows le daría la de otra con el mismo nombre recién quitada.
+    static long NewFolder(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Directory.SetCreationTimeUtc(dir, DateTime.UtcNow);
+        return Seconds(dir);
+    }
+
+    /// Deja abierto en el historial el intento del mundo que se va a encender, y ningún otro.
+    void OpenRun()
+    {
+        lock (Runs.Gate)
+        {
+            Run r = runs.Now(); bool made = HasWorld, same = r != null && Math.Abs(r.start - WorldStart) <= 5;
+            if (made && same) r.version = game.Id; // puede haberse actualizado
+            else
+            {
+                if (r != null && !made && r.played == 0 && r.players.Count == 0) runs.all = runs.all.Take(runs.all.Count - 1).ToList(); // no llegó a crearse
+                // Un mundo de antes de que hubiera historial: solo se sabe hasta dónde llegaron, por los avances que tiene guardados.
+                r = made ? new Run { start = WorldStart, step = Challenge.StepOf(PlayerFiles(Paths.World, "*").Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "advancements")) }
+                    : new Run { start = NewFolder(Paths.World), rules = runs.next.Clone() };
+                r.n = PastWorlds + 1; r.version = game.Id;
+                runs.all = runs.all.Concat(new[] { r }).ToList();
+            }
+            foreach (Run x in runs.all) if (x != r) x.over = true;
+        }
+        SaveRuns();
+    }
 
     static string VersionFile { get { return Path.Combine(Paths.Server, "version.txt"); } }
     public static bool HasWorld { get { return File.Exists(Path.Combine(Paths.World, "level.dat")); } }
@@ -78,6 +125,28 @@ class ServerHost
     {
         RestorePlayer();
         Archive(Paths.World);
+        if (runs == null) runs = Runs.Load(Paths.Runs);
+        lock (Runs.Gate) foreach (Run r in runs.all) r.over = true;
+        runs.Save(Paths.Runs);
+    }
+
+    /// Vuelve al intento 1: fuera todos los mundos de la partida propia, el historial y las muertes con sus repeticiones.
+    /// Primero se aparta todo junto, que es instantáneo y no deja nada a medias, y luego va a la Papelera por si alguien se arrepiente.
+    public void Wipe()
+    {
+        if (Running || Paths.Borrowed) return;
+        string aside = Paths.Dir("Partida borrada " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"));
+        var dirs = Directory.GetDirectories(Paths.Server).Where(d => Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$")).Concat(new[] { Path.Combine(Paths.Server, "repeticiones"), Paths.Past });
+        foreach (string d in dirs.Where(Directory.Exists).ToList()) Retry(() => Directory.Move(d, Path.Combine(aside, Path.GetFileName(d))));
+        lock (Runs.Gate)
+        {
+            foreach (string f in new[] { Paths.Runs, Paths.Deaths, PastFile, SwapFile, Path.Combine(Paths.Server, "mundo.txt") }.Where(File.Exists)) Retry(() => File.Move(f, Path.Combine(aside, Path.GetFileName(f))));
+            runs = new Runs { next = runs.next }; // las reglas elegidas se quedan
+        }
+        SaveRuns();
+        deaths.Load();
+        Party.Forgotten();
+        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(aside, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
     }
 
     static void Archive(string world)
@@ -96,7 +165,13 @@ class ServerHost
     {
         foreach (string d in Directory.GetDirectories(Paths.Server))
             if (Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$") && Path.GetFileName(d) != Paths.WorldName)
-                try { Archive(d); } catch (IOException) { } // se reintenta la próxima vez
+                try
+                {
+                    if (PlayerFiles(d, "*").Any()) Archive(d);
+                    else Directory.Delete(d, true); // el que se estaba creando: no llegó a entrar nadie, así que no cuenta como intento
+                }
+                catch (IOException) { } // se reintenta la próxima vez
+                catch (UnauthorizedAccessException) { }
     }
 
     // Sin conexión el servidor identifica al jugador con otro UUID. Para no perder inventario, vida ni logros,
@@ -145,7 +220,8 @@ class ServerHost
         }
     }
 
-    static void WriteProperties(int port, string world)
+    /// seed es null si el mundo ya existe.
+    static void WriteProperties(int port, string world, string seed)
     {
         string f = Path.Combine(Paths.Server, "server.properties");
         var p = new SortedDictionary<string, string>();
@@ -165,6 +241,8 @@ class ServerHost
         p["online-mode"] = "false";
         p["white-list"] = p["enforce-whitelist"] = "true";
         p["server-ip"] = "127.0.0.1"; // se entra a través de Proxy
+        p["broadcast-console-to-ops"] = "false"; // las órdenes del launcher no son para el chat de nadie
+        if (seed != null) p["level-seed"] = Skins.Escape(seed);
 #if TEST
         if (Environment.GetEnvironmentVariable("HCL_OFFLINE") == "1" && Environment.GetEnvironmentVariable("HCL_LIST") != "1") { p["white-list"] = "false"; p["enforce-whitelist"] = "false"; }
 #endif
@@ -236,7 +314,7 @@ class ServerHost
 <Configuration status=""WARN"">
   <Appenders>
     <Console name=""Out"" target=""SYSTEM_OUT""><PatternLayout pattern=""[%d{HH:mm:ss}] [%t/%level]: %msg{nolookups}%n""/></Console>
-    <File name=""File"" fileName=""logs/${sys:hcl.mundo}.log"" append=""false""><PatternLayout pattern=""[%d{HH:mm:ss}] [%t/%level]: %msg{nolookups}%n""/></File>
+    <File name=""File"" fileName=""logs/${sys:hcl.mundo}.log"" append=""false""><RegexFilter regex=""" + Challenge.Noise + @""" onMatch=""DENY"" onMismatch=""NEUTRAL""/><PatternLayout pattern=""[%d{HH:mm:ss}] [%t/%level]: %msg{nolookups}%n""/></File>
   </Appenders>
   <Loggers><Root level=""info""><AppenderRef ref=""Out""/><AppenderRef ref=""File""/></Root></Loggers>
 </Configuration>";
@@ -262,6 +340,7 @@ class ServerHost
     string Boot(Action<string, double> progress)
     {
         string problem = null;
+        OpenRun();
         // La primera vez Fabric termina de instalarse solo y puede fallarle una descarga: por eso se repite.
         for (int i = 0; i < 3 && fabric != null; i++)
         {
@@ -287,6 +366,7 @@ class ServerHost
         lock (freezing) resetting = true;
         bool ok = false;
         Box old = cur;
+        old.Challenge.Held = true;
         try
         {
             Send(old, "title @a times 5 " + (old.Replay ? 45 : 160) + " 10");
@@ -330,6 +410,7 @@ class ServerHost
         finally
         {
             resetting = false;
+            if (cur == old) old.Challenge.Held = false;
             if (!ok && !Running) { proxy.Hold(); Exited(); }
         }
     }
@@ -343,6 +424,12 @@ class ServerHost
         Transfer(old, hostName, publicAddress);
         cur = fresh;
         Paths.WorldName = world;
+        lock (Runs.Gate)
+        {
+            foreach (Run r in runs.all) r.over = true;
+            runs.all = runs.all.Concat(new[] { fresh.Challenge.Run }).ToList();
+        }
+        SaveRuns();
         try { fresh.P.PriorityClass = ProcessPriorityClass.Normal; } catch (InvalidOperationException) { }
 
         Send(old, "stop");
@@ -405,7 +492,13 @@ class ServerHost
         var box = new Box { Port = Tunnel.FreePort() };
         if (main) RestorePlayer();
         string world = newWorld ?? Paths.WorldName;
-        WriteProperties(box.Port, world);
+        // El de un mundo que se prepara aparte no entra en el historial hasta que se pasa a él; el anterior aún está sin archivar.
+        Run run = main ? runs.Now() : new Run { n = PastWorlds + 2, version = game.Id, start = NewFolder(Path.Combine(Paths.Server, world)), rules = runs.next.Clone() };
+        var reto = box.Challenge = new Challenge(run, game.Id, c => Send(box, c), SaveRuns);
+        reto.Died += n => Died(n);
+        reto.Lost += n => { if (box == cur) Lost(n); };
+        reto.Won += () => Won();
+        WriteProperties(box.Port, world, main && HasWorld ? null : run.rules.seed);
         File.Delete(LogFile(world));
         File.WriteAllText(LogConfig, LogXml);
         File.WriteAllText(Path.Combine(Paths.Server, "eula.txt"), "eula=true\n");
@@ -418,7 +511,7 @@ class ServerHost
         var p = box.P = new Process
         {
             EnableRaisingEvents = true,
-            StartInfo = new ProcessStartInfo(game.Java(false), "-Xms512M -Xmx" + gb + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dhcl.mundo=" + world + " -Dlog4j.configurationFile=registro.xml -jar " + Game.Quote(jar) + " nogui")
+            StartInfo = new ProcessStartInfo(game.Java(false), "-Xms512M -Xmx" + gb + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dhcl.mundo=" + world + (run.rules.shared ? " -Dhcl.vida=compartida" : "") + " -Dlog4j.configurationFile=registro.xml -jar " + Game.Quote(jar) + " nogui")
             {
                 WorkingDirectory = Paths.Server, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -436,9 +529,10 @@ class ServerHost
             if (wait != null && Regex.IsMatch(line, @"\]: (System chat: )?Saved the game$")) wait.Set();
             if (line.EndsWith("]: Stopping server")) box.Closing = true;
             else if (box.Closing && line.EndsWith("All dimensions are saved")) Finish(box);
+            if (line.EndsWith("]: hcl-vida lista")) box.Shared = true;
             if (line.EndsWith("]: hcl-replay lista")) box.Replay = true;
             else if (line.Contains("]: hcl-replay vista") || line.Contains("]: hcl-replay error")) box.Seen = true;
-            bool quiet = deaths.Read(line, c => Send(box, c)) || (line.Contains("]: hcl-replay ") && !line.Contains("error"))
+            bool quiet = reto.Read(line) || deaths.Read(line, c => Send(box, c), reto.Dead) || (Regex.IsMatch(line, @"\]: hcl-(replay|vida) ") && !line.Contains("error"))
                 || Regex.IsMatch(line, @"\]: (System chat: )?(Automatic saving is now (dis|en)abled|Saving is already turned (off|on)|Saving the game \(|Saved the game$|ThreadedAnvilChunkStorage)") || (saved != null && line.Contains("]: Saving chunks for level"));
 #if TEST
             if (box != cur) Log("(nuevo) " + line); else
@@ -450,6 +544,7 @@ class ServerHost
         p.ErrorDataReceived += onLine;
         p.Exited += (s, e) =>
         {
+            reto.Close();
             p.WaitForExit(); // las últimas líneas, que son las que dicen qué ha pasado, llegan después que este aviso
             string last; lock (tail) last = string.Join("\n", tail);
             if (box == cur && !resetting)
@@ -470,11 +565,14 @@ class ServerHost
         p.BeginErrorReadLine();
         ready.Task.GetAwaiter().GetResult();
         deaths.Setup(game.Id, c => Send(box, c));
+        reto.Begin();
         // En un mundo recién creado dice «Done» un poco antes de aceptar a nadie, y corta a quien entre en ese momento.
         for (int i = 0; i < 120 && !p.HasExited && Game.PingVersion("127.0.0.1", box.Port) == null; i++) Thread.Sleep(500);
 #if TEST
         Log("TEST acepta conexiones");
 #endif
+        box.Alone = run.rules.shared && !box.Shared;
+        if (box.Alone) Log("La vida compartida no funciona en esta partida: el mod no ha cargado.");
         if (main) proxy.Release(box.Port);
         return box;
     }
@@ -517,7 +615,7 @@ class ServerHost
     public void Use(bool borrowed)
     {
         if (Paths.Borrowed == borrowed || Running) return;
-        Paths.Borrowed = borrowed;
+        lock (Runs.Gate) { Paths.Borrowed = borrowed; runs = Runs.Load(Paths.Runs); } // a la vez, para que nadie guarde uno en el archivo del otro
         deaths.Load();
     }
 
@@ -549,6 +647,10 @@ class ServerHost
         PastWorlds = c.past;
         File.WriteAllText(Paths.Deaths, Json.Write(c.deaths));
         deaths.Load();
+        // Si quien la llevaba tenía un launcher sin historial, se sigue con el de aquí, siempre que sea el de esta partida.
+        var here = PartyInfo.Load(Path.Combine(Paths.Server, "partida.json"));
+        runs = c.runs != null ? c.runs.Clone() : here != null && here.id == c.id ? Runs.Load(Paths.Runs) : new Runs();
+        SaveRuns();
     }
 
     /// Manda a los amigos a la puerta de su propio launcher, que los tendrá esperando mientras la partida cambia de PC.
@@ -575,6 +677,7 @@ class ServerHost
         if (n != null) try { n.P.Kill(); } catch (Exception) { } // a medio crear, sin estrenar
         Command("stop");
         if (!cur.P.WaitForExit(120000)) return false;
+        cur.Challenge.Close();
         proxy.Hold();
         RestorePlayer();
         return true;

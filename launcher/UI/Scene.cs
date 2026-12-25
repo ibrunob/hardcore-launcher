@@ -4,25 +4,27 @@ using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 
-/// El paisaje de arriba. Cada mundo tiene el suyo, con una lápida por cada intento perdido
+/// El paisaje de arriba. Cada mundo tiene el suyo, con una lápida por cada intento perdido, una bandera por cada uno superado
 /// y, si el servidor está encendido, una hoguera con quienes estén dentro.
 class Scene : Control
 {
     const int Cell = 5, W = 180, H = 50; // celdas; la vista mide 900x250
-    string seed = "", title = "", subtitle = ""; int graves; bool fire; string[] people = new string[0];
+    string seed = "", title = "", subtitle = ""; int graves, flags, lives = 1, left = 1; bool fire; string[] people = new string[0];
     Bitmap art;
 
     public Scene()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        BackColor = Theme.Back;
+        BackColor = Theme.Back; TabStop = false;
     }
-    public void Show(string seed, int graves, bool fire, string[] people, string title, string subtitle)
+    /// lives y left: las vidas del equipo y las que quedan; con una sola no se pintan.
+    public void Show(string seed, int graves, int flags, bool fire, string[] people, string title, string subtitle, int lives = 1, int left = 1)
     {
-        if (seed != this.seed || graves != this.graves || fire != this.fire || !people.SequenceEqual(this.people)) { if (art != null) art.Dispose(); art = null; }
-        else if (title == this.title && subtitle == this.subtitle) return;
+        if (seed != this.seed || graves != this.graves || flags != this.flags || fire != this.fire || !people.SequenceEqual(this.people)) { if (art != null) art.Dispose(); art = null; }
+        else if (title == this.title && subtitle == this.subtitle && lives == this.lives && left == this.left) return;
+        this.lives = lives; this.left = left; this.flags = flags;
         this.seed = seed; this.graves = graves; this.fire = fire; this.people = people; this.title = title; this.subtitle = subtitle;
-        AccessibleName = title + ". " + subtitle;
+        AccessibleName = title + ". " + (lives > 1 ? "Vidas: " + left + " de " + lives + ". " : "") + subtitle;
         Invalidate();
     }
 
@@ -72,8 +74,8 @@ class Scene : Control
         // Sitios libres sobre la hierba, dejando hueco para la hoguera.
         int camp = 112;
         var spots = Enumerable.Range(1, 19).Select(i => i * 9 + r.Next(4) - 1).Where(x => x < W - 6 && (x < camp - 12 || x > camp + 22)).OrderBy(x => r.Next()).ToList();
-        int shown = Math.Min(graves, spots.Count - 3);
-        for (int i = 0; i < shown; i++) Grave(b, spots[i], top);
+        int shown = Math.Min(graves + flags, spots.Count - 3);
+        for (int i = 0; i < shown; i++) if (i < flags) Flag(b, spots[i], top); else Grave(b, spots[i], top);
         for (int i = shown; i < Math.Min(spots.Count, shown + 3); i++) Tree(b, spots[i], top, r);
 
         if (fire)
@@ -105,6 +107,12 @@ class Scene : Control
         Set(b, x + 1, g - 3, dark); Set(b, x + 2, g - 3, dark);
         Set(b, x + 3, top[x + 3] - 1, dark); Set(b, x - 1, g - 1, Theme.Mix(Grass, Color.White, 0.1)); // apoyada aunque haya un escalón
     }
+    static void Flag(Bitmap b, int x, int[] top)
+    {
+        int g = top[x]; Color cloth = Theme.Green;
+        for (int y = 1; y <= 9; y++) Set(b, x, g - y, Theme.Mix(Stone, Color.White, 0.25));
+        for (int y = 5; y <= 8; y++) for (int i = 1; i <= 5; i++) if (i < 5 || y == 5 || y == 8) Set(b, x + i, g - y, y == 5 ? Theme.Mix(cloth, Color.Black, 0.25) : cloth);
+    }
     static void Tree(Bitmap b, int x, int[] top, Random r)
     {
         int g = top[x], h = 4 + r.Next(3);
@@ -135,7 +143,9 @@ class Scene : Control
         int m = Theme.S(g, 28);
         Theme.DrawHeart(g, m, Theme.S(g, 19), Theme.S(g, 4));
         TextRenderer.DrawText(g, "Hardcore Launcher", Theme.Heading, new Point(m + Theme.S(g, 36), Theme.S(g, 20)), Theme.Text, TextFormatFlags.NoPadding);
-        Theme.DrawBlocks(g, title, m, Theme.S(g, subtitle == "" ? 182 : 170), Theme.S(g, title.Length > 12 ? 4 : 5), Theme.Text, Color.FromArgb(30, 14, 18));
+        int px = Theme.S(g, title.Length > 12 ? 4 : 5), y = Theme.S(g, subtitle == "" ? 182 : 170);
+        Theme.DrawBlocks(g, title, m, y, px, Theme.Text, Color.FromArgb(30, 14, 18));
+        if (lives > 1) for (int i = 0, hx = Theme.S(g, 3); i < lives; i++) Theme.DrawHeart(g, m + Theme.BlockWidth(title, px) + Theme.S(g, 20 + i * 25), y + (7 * px - 7 * hx) / 2, hx, i < left);
         TextRenderer.DrawText(g, subtitle, Theme.Body, new Rectangle(m, Theme.S(g, 217), Theme.S(g, 560), Theme.S(g, 24)), Color.FromArgb(214, 210, 208), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }
@@ -150,7 +160,7 @@ class PlayerRow : Control
 
     public PlayerRow(string name, bool me)
     {
-        Player = name; this.me = me; BackColor = Theme.Back;
+        Player = name; this.me = me; BackColor = Theme.Back; TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         if (!me) { Remove = new BlockButton("Quitar", Look.Quiet) { Font = Theme.Small, AccessibleName = "Quitar a " + name }; Controls.Add(Remove); }
     }

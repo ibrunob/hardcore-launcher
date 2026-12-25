@@ -31,7 +31,7 @@ partial class MainForm : Form
     readonly Segment hostTab = new Segment("Alojar partida"), joinTab = new Segment("Unirme a un amigo");
     readonly BlockButton chip = new BlockButton("", Look.Plain), play = new BlockButton("JUGAR", Look.Primary) { Block = 5 };
     readonly Meter meter = new Meter();
-    readonly Panel strip = new Panel { BackColor = Theme.Deep }, hostPanel = new Panel(), joinPanel = new Panel(), logPanel = new Panel { Visible = false };
+    readonly Panel strip = new Panel { BackColor = Theme.Deep }, hostPanel = new Panel(), joinPanel = new Panel(), logPanel = new Panel { Visible = false }, pastPanel = new Panel { Visible = false };
     readonly Panel lamp = new Panel();
     readonly Label state = new Label { Font = Theme.Strong, AutoEllipsis = true, UseMnemonic = false }, detail = new Label { Font = Theme.Small, ForeColor = Theme.Dim, AutoEllipsis = true, UseMnemonic = false };
     readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain);
@@ -53,7 +53,9 @@ partial class MainForm : Form
     bool editAddress;
 
     readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), TabStop = false };
-    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), showLog = new BlockButton("Ver registro", Look.Quiet);
+    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), showLog = new BlockButton("Ver registro", Look.Quiet), showPast = new BlockButton("Historial", Look.Quiet) { Visible = false }, wipe = new BlockButton("Reiniciar todo", Look.Quiet) { Visible = false };
+    readonly RunList past = new RunList();
+    readonly RecordLine record = new RecordLine();
     readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat:  /skin nombre   ·   /muertes   ·   v" + Updater.Current };
     readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
     Updater update; // la versión nueva, si la hay
@@ -70,7 +72,7 @@ partial class MainForm : Form
         ClientSize = new Size(900, 634); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; BackColor = Theme.Back; ForeColor = Theme.Text; DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        Theme.DarkTitle(this); Theme.DarkScroll(list); Theme.DarkScroll(log);
+        Theme.DarkTitle(this); Theme.DarkScroll(list); Theme.DarkScroll(log); Theme.DarkScroll(past);
 
         Put(this, scene, 0, 0, 900, 250);
         Put(scene, hostTab, 372, 14, 140, 34); Put(scene, joinTab, 512, 14, 160, 34); Put(scene, chip, 692, 14, 180, 34);
@@ -80,7 +82,7 @@ partial class MainForm : Form
         Put(strip, meter, 0, 0, 900, 4);
         Put(strip, lamp, 28, 16, 10, 10); Put(strip, state, 46, 10, 640, 21); Put(strip, detail, 46, 31, 640, 20); Put(strip, stop, 732, 14, 140, 32);
 
-        foreach (Panel p in new[] { hostPanel, joinPanel, logPanel }) Put(this, p, 0, 308, 900, 286);
+        foreach (Panel p in new[] { hostPanel, joinPanel, logPanel, pastPanel }) Put(this, p, 0, 308, 900, 286);
 
         Put(hostPanel, Heading("Quién puede entrar"), 25, 18, 400, 26);
         Put(hostPanel, list, 28, 48, 500, 170); Put(hostPanel, empty, 25, 92, 500, 44);
@@ -99,9 +101,11 @@ partial class MainForm : Form
         for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
         Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, log, 28, 50, 844, 228);
+        Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 642, 26); Put(pastPanel, past, 28, 50, 844, 228);
 
-        Put(this, folder, 22, 596, 104, 28); Put(this, showLog, 134, 596, 124, 28); Put(this, tips, 270, 596, 605, 28); Put(this, updateButton, 652, 594, 220, 30);
+        Put(this, folder, 22, 596, 104, 28); Put(this, showLog, 134, 596, 124, 28); Put(this, showPast, 270, 596, 124, 28); Put(this, wipe, 400, 596, 110, 28); Put(this, tips, 520, 596, 355, 28); Put(this, updateButton, 652, 594, 220, 30);
         Theme.Fit(this);
+        past.ItemHeight = past.Height / 6;
 
         string emb = Invite.Read();
         if (emb != "" && emb != cfg.embedded) { cfg.embedded = cfg.address = emb; cfg.mode = "join"; cfg.Save(); }
@@ -110,7 +114,7 @@ partial class MainForm : Form
         address.Box.Text = cfg.address;
         hostTab.Checked = cfg.mode != "join"; joinTab.Checked = !hostTab.Checked;
 
-        hostTab.CheckedChanged += (s, e) => { cfg.mode = hostTab.Checked ? "host" : "join"; cfg.Save(); note = ""; logPanel.Visible = false; Refresh_(); };
+        hostTab.CheckedChanged += (s, e) => { cfg.mode = hostTab.Checked ? "host" : "join"; cfg.Save(); note = ""; logPanel.Visible = pastPanel.Visible = false; Refresh_(); };
         chip.Click += async (s, e) => await Guard(AskName);
         addFriend.Click += async (s, e) => await Guard(AddFriends);
         friend.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(AddFriends); friend.Box.Focus(); };
@@ -127,16 +131,20 @@ partial class MainForm : Form
         tip.SetToolTip(backup, "Tu launcher guarda una copia del mundo, y la partida puede seguir en tu PC");
         invite.Click += async (s, e) => await Guard(MakeInvite);
         folder.Click += (s, e) => Process.Start("explorer.exe", Game.Quote(Paths.Dir()));
-        showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
+        showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; pastPanel.Visible = false; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
+        wipe.Click += async (s, e) => await Guard(WipeAll);
+        showPast.Click += (s, e) => { pastPanel.Visible = !pastPanel.Visible; logPanel.Visible = false; Refresh_(); };
         stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
         newWorld.Click += async (s, e) => await Guard(NewWorld);
         version.Click += async (s, e) => await Guard(ChooseVersion);
         play.Click += async (s, e) => await Guard(Play);
         updateButton.Click += async (s, e) => await Guard(InstallUpdate);
         clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
-        Heads.Changed += () => { chip.Invalidate(); copyName.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
+        Heads.Changed += () => { chip.Invalidate(); copyName.Invalidate(); past.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
         server.Log += l => UI(() => AddLog(l));
-        server.Died += n => UI(() => { Refresh_(); OnDeath(n); });
+        server.Died += n => UI(() => OnDeath(n));
+        server.Lost += n => UI(() => OnLost(n));
+        server.Won += () => UI(Refresh_);
         server.Exited += () => UI(() => { SetThreadExecutionState(0x80000000); Refresh_(); });
         backup.Checked = cfg.backup == "yes";
         backup.CheckedChanged += async (s, e) =>
@@ -192,6 +200,21 @@ partial class MainForm : Form
 
     string CopyAge() { var c = party.LastCopy; return c == null ? "ninguna" : Ago(Copy.Epoch.AddSeconds(c.taken).ToLocalTime()); }
 
+    /// Si la partida de este PC tiene algo que borrar.
+    bool Used { get { return ServerHost.HasWorld || ServerHost.PastWorlds > 0 || server.TotalDeaths > 0; } }
+
+    /// El historial de la partida que se está viendo, o null si no hay nada que enseñar.
+    Runs History(bool host)
+    {
+        Runs r = server.Runs;
+        if (!host)
+        {
+            var c = party.Guest ? party.LastCopy : cfg.address != "" && cfg.partyAddress == cfg.address && Party.Recall(cfg.party) != null ? party.Store(cfg.party).Latest : null;
+            r = c == null ? null : c.runs;
+        }
+        return r == null || (r.all.Count == 0 && !(host && Used)) ? null : r;
+    }
+
     /// La franja de estado: qué pasa ahora y, debajo, qué puedes hacer.
     void Describe()
     {
@@ -207,8 +230,9 @@ partial class MainForm : Form
             int n = server.Online.Length; c = Theme.Green;
             if (party.Alone) { a = "Se ha cortado con tus amigos"; b = "Si la partida sigue en otro PC, lo que hagas ahora se perderá."; c = Theme.Amber; }
             else {
-            a = "Servidor encendido";
-            b = note != "" ? note : shut != "" ? shut : party.NextHost != null ? "Si te caes, sigue " + party.NextHost + "  ·  Copia " + CopyAge() : "No cierres el launcher.";
+            var now = server.Runs.Now();
+            a = now != null && now.won ? "¡Reto superado en " + Runs.Span(RunList.Time(now)) + "!" : "Servidor encendido";
+            b = note != "" ? note : shut != "" ? shut : server.Unshared ? "La vida compartida no ha cargado: cada uno tiene la suya." : party.NextHost != null ? "Si te caes, sigue " + party.NextHost + "  ·  Copia " + CopyAge() : "No cierres el launcher.";
             }
         }
         else if (party.Guest && party.Trouble != "") { a = party.Trouble; b = "No cierres Minecraft: volverás a entrar solo."; c = Theme.Amber; }
@@ -240,12 +264,23 @@ partial class MainForm : Form
 
         if (host)
         {
-            bool world = ServerHost.HasWorld; int past = ServerHost.PastWorlds, deaths = server.TotalDeaths;
-            string sub = !world ? "Mundo sin estrenar" : "Empezado " + Ago(ServerHost.WorldSince) + "  ·  Minecraft " + ServerHost.WorldVersion;
-            if (deaths > 0) sub += "  ·  " + (deaths == 1 ? "1 muerte" : deaths + " muertes");
-            scene.Show(Paths.WorldName + past, past, run, online, "INTENTO " + (past + 1), sub);
+            bool world = ServerHost.HasWorld; int gone = ServerHost.PastWorlds, deaths = server.TotalDeaths;
+            Run now = world ? server.Runs.Now() : null; var sub = new List<string>();
+            if (!world) sub.Add("Mundo sin estrenar");
+            else if (now == null) sub.Add("Empezado " + Ago(ServerHost.WorldSince)); // de antes de que hubiera historial, y sin abrir desde entonces
+            else
+            {
+                if (RunList.Time(now) >= 60) sub.Add(Runs.Span(RunList.Time(now)));
+                sub.Add(now.won ? "Intento " + (gone + 1) : Runs.Steps[Math.Min(now.step, Runs.Steps.Length - 1)]);
+                if (now.rules.shared) sub.Add("Vida compartida");
+            }
+            if (deaths > 0) sub.Add(deaths == 1 ? "1 muerte" : deaths + " muertes");
+            var all = server.Runs.all.ToArray(); int beaten = Math.Min(gone, all.Count(r => r.over && r.won)), lives = now == null || now.won ? 1 : now.rules.lives;
+            scene.Show(Paths.WorldName + gone, gone - beaten, beaten + (now != null && now.won ? 1 : 0), run, online, now != null && now.won ? "SUPERADO" : "INTENTO " + (gone + 1), string.Join("  ·  ", sub), lives, now == null ? 1 : now.LivesLeft);
+            string auto = (world ? lives : server.Runs.next.lives) > 1 ? "Mundo nuevo si os quedáis sin vidas" : "Mundo nuevo si muere alguien";
+            if (autoReset.Text != auto) autoReset.Text = auto;
         }
-        else scene.Show("amigo" + cfg.address, 0, playing, playing ? new[] { me } : new string[0], "PARTIDA DE UN AMIGO", "");
+        else scene.Show("amigo" + cfg.address, 0, 0, playing, playing ? new[] { me } : new string[0], "PARTIDA DE UN AMIGO", "");
 
         chip.Head = me; chip.Text = me == "" ? "Pon tu nombre" : me; chip.AccessibleName = me == "" ? "Pon tu nombre" : "Jugador " + me + ", cambiar nombre";
         chip.Enabled = !locked; chip.Invalidate();
@@ -254,8 +289,14 @@ partial class MainForm : Form
         stop.Visible = run; stop.Enabled = !busy;
         updateButton.Visible = update != null; tips.Visible = update == null; updateButton.Enabled = !locked;
         if (update != null) updateButton.Text = "Actualizar a la " + update.Version;
-        hostPanel.Visible = host && !logPanel.Visible; joinPanel.Visible = !host && !logPanel.Visible;
+        var runs = History(host);
+        if (!host) logPanel.Visible = false; if (runs == null) pastPanel.Visible = false;
+        if (pastPanel.Visible) { past.Fill(runs, host ? ServerHost.PastWorlds : 0); record.Show(runs.all.Count > 1 ? runs.Best() : null); }
+        bool below = logPanel.Visible || pastPanel.Visible;
+        hostPanel.Visible = host && !below; joinPanel.Visible = !host && !below;
         showLog.Visible = host; showLog.Text = logPanel.Visible ? "Cerrar registro" : "Ver registro";
+        showPast.Visible = runs != null; showPast.Text = pastPanel.Visible ? "Cerrar historial" : "Historial"; showPast.Left = showLog.Left + (host ? TextRenderer.MeasureText(showLog.Text, showLog.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 33 / 58 : 0);
+        wipe.Visible = pastPanel.Visible && host && !Paths.Borrowed; wipe.Enabled = !busy; wipe.Left = showPast.Left + TextRenderer.MeasureText(showPast.Text, showPast.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 33 / 58;
 
         // Jugadores: primero uno mismo, luego la lista, y por último quien esté dentro sin estar en ella.
         var names = Friends(); if (me != "") names.Insert(0, me);
@@ -293,7 +334,8 @@ partial class MainForm : Form
         SetText(inviteText, run && shut != "" ? "Ahora no pueden entrar. Para el servidor y vuelve a encenderlo." : shareable ? "" : "Primero pulsa JUGAR para encender el servidor.");
         invite.Enabled = !busy && shareable; bool link = inviteText.Text == ""; copy.Visible = link; inviteText.Visible = !link;
         version.Text = cfg.version == "" ? "Versión: la última" : "Versión: " + cfg.version; version.Enabled = !locked;
-        newWorld.Enabled = !busy; newWorld.Visible = ServerHost.HasWorld;
+        // El mundo de un amigo no es de este PC: ni se cambia por otro ni se le tocan las reglas.
+        newWorld.Enabled = !busy; newWorld.Visible = !Paths.Borrowed; newWorld.Text = ServerHost.HasWorld ? "Empezar otro mundo" : "Reglas";
 
         bool ready = !editAddress && cfg.embedded != "" && cfg.address == cfg.embedded;
         address.Visible = paste.Visible = !ready; changeAddress.Visible = given.Visible = ready;

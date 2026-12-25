@@ -39,12 +39,12 @@ static class Theme
     public static int S(Graphics g, double px) { return (int)Math.Round(px * g.DpiX / Design.Width); }
 
     static readonly string[] Heart = { ".XX.XX.", "XooXooX", "XwoooeX", "XooooeX", ".XoooX.", "..XoX..", "...X..." };
-    public static void DrawHeart(Graphics g, int x, int y, int px)
+    public static void DrawHeart(Graphics g, int x, int y, int px, bool full = true)
     {
         for (int r = 0; r < 7; r++) for (int c = 0; c < 7; c++)
         {
             char k = Heart[r][c];
-            if (k != '.') Fill(g, k == 'X' ? Color.FromArgb(56, 6, 10) : k == 'w' ? Color.FromArgb(255, 200, 200) : k == 'e' ? Color.FromArgb(150, 16, 22) : Color.FromArgb(222, 48, 52), x + c * px, y + r * px, px, px);
+            if (k != '.') Fill(g, !full ? k == 'X' ? Color.FromArgb(38, 26, 32) : Line : k == 'X' ? Color.FromArgb(56, 6, 10) : k == 'w' ? Color.FromArgb(255, 200, 200) : k == 'e' ? Color.FromArgb(150, 16, 22) : Color.FromArgb(222, 48, 52), x + c * px, y + r * px, px, px);
         }
     }
 
@@ -52,6 +52,7 @@ static class Theme
     static readonly Dictionary<char, string> Glyphs = new Dictionary<char, string>
     {
         {'A', "01110 10001 10001 11111 10001 10001 10001"}, {'D', "11110 10001 10001 10001 10001 10001 11110"}, {'E', "11111 10000 10000 11110 10000 10000 11111"},
+        {'C', "01110 10001 10000 10000 10000 10001 01110"}, {'L', "10000 10000 10000 10000 10000 10000 11111"}, {'S', "01111 10000 10000 01110 00001 00001 11110"},
         {'G', "01111 10000 10000 10011 10001 10001 01111"}, {'I', "111 010 010 010 010 010 111"}, {'J', "00111 00001 00001 00001 00001 10001 01110"},
         {'M', "10001 11011 10101 10101 10001 10001 10001"}, {'N', "10001 11001 11001 10101 10011 10011 10001"}, {'O', "01110 10001 10001 10001 10001 10001 01110"},
         {'P', "11110 10001 10001 11110 10000 10000 10000"}, {'R', "11110 10001 10001 11110 10100 10010 10001"}, {'T', "11111 00100 00100 00100 00100 00100 00100"},

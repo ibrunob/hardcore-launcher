@@ -21,6 +21,7 @@ class Copy
     public long epoch, since, taken; // cuándo se encendió la partida, cuándo empezó el mundo y cuándo se hizo la copia
     public int seq, past;
     public Dictionary<string, int> deaths = new Dictionary<string, int>();
+    public Runs runs; // el historial; null si la hizo un launcher que aún no lo llevaba
     public List<Entry> files = new List<Entry>();
 
     public string Key { get { return epoch + "-" + seq; } }
@@ -44,6 +45,7 @@ class Copy
         c.friends = string.Join(", ", (c.friends ?? "").Split(',').Select(n => n.Trim()).Where(Auth.ValidName));
         c.deaths = (c.deaths ?? new Dictionary<string, int>()).Where(kv => Auth.ValidName(kv.Key)).ToDictionary(kv => kv.Key, kv => Math.Max(0, kv.Value));
         c.past = Math.Max(0, Math.Min(c.past, 100000)); c.since = Math.Max(0, Math.Min(c.since, Now));
+        if (c.runs != null) c.runs = Runs.Clean(c.runs);
         return c;
     }
     public byte[] Hashes(Entry e) { try { return Convert.FromBase64String(e.h); } catch (FormatException) { return new byte[1]; } }
