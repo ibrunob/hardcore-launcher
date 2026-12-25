@@ -1,0 +1,11 @@
+name: Una idea
+description: Algo que le vendría bien al launcher
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué te gustaría
+      description: Mejor contando para qué lo quieres que cómo hacerlo.
+    validations:
+      required: true

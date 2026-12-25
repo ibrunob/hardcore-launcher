@@ -36,6 +36,11 @@ class Dialog : Form
         ClientSize = new Size(448, y + 62);
         Controls.Add(ok); if (no != null) Controls.Add(no);
     }
+    protected override bool ProcessCmdKey(ref Message m, Keys k)
+    {
+        if (k != Keys.F1) return base.ProcessCmdKey(ref m, k);
+        MainForm.OpenHelp(); return true;
+    }
     public static void Tell(IWin32Window owner, string title, string text) { using (var d = new Dialog(title, text, "Entendido", null, 0)) { Theme.Fit(d); d.ShowDialog(owner); } }
     /// careful: la opción por defecto es no hacerlo.
     public static bool Ask(IWin32Window owner, string title, string text, string yes, string cancel, bool careful)

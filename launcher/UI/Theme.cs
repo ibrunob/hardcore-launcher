@@ -27,7 +27,6 @@ static class Theme
         return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
     }
     public static void Fill(Graphics g, Color c, float x, float y, float w, float h) { using (var b = new SolidBrush(c)) g.FillRectangle(b, x, y, w, h); }
-    /// Medidas a 96 ppp llevadas a la pantalla real.
     /// Ajusta la ventana a la escala de la pantalla; va con todos los controles ya puestos.
     /// A mano, porque el autoescalado de WinForms no llega a hacer nada en ventanas montadas sin diseñador.
     public static void Fit(Form w)
@@ -36,6 +35,7 @@ static class Theme
         w.AutoScaleMode = AutoScaleMode.None;
         if (k != 1) w.Scale(new SizeF(k, k));
     }
+    /// Medidas a 96 ppp llevadas a la pantalla real.
     public static int S(Graphics g, double px) { return (int)Math.Round(px * g.DpiX / Design.Width); }
 
     static readonly string[] Heart = { ".XX.XX.", "XooXooX", "XwoooeX", "XooooeX", ".XoooX.", "..XoX..", "...X..." };

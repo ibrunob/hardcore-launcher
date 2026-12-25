@@ -8,7 +8,7 @@ using System.Windows.Forms;
 /// y, si el servidor está encendido, una hoguera con quienes estén dentro.
 class Scene : Control
 {
-    const int Cell = 5, W = 180, H = 50; // celdas; la vista mide 900x250
+    const int W = 180, H = 50, Cut = 5; // celdas de 5x5; las de arriba del todo no se ven, y la vista mide 900x225
     string seed = "", title = "", subtitle = ""; int graves, flags, lives = 1, left = 1; bool fire; string[] people = new string[0];
     Bitmap art;
 
@@ -55,7 +55,7 @@ class Scene : Control
             double t = Math.Min(1, (y + ((x + y) % 2) * 0.8) / 30.0); t = Math.Floor(t * 11) / 11;
             b.SetPixel(x, y, t < 0.55 ? Theme.Mix(Night, Dusk, t / 0.55) : Theme.Mix(Dusk, Ember, (t - 0.55) / 0.45));
         }
-        for (int i = 0; i < 34; i++) { int x = r.Next(W), y = r.Next(15); if (x < 48 && y > 1 && y < 11) continue; b.SetPixel(x, y, Theme.Mix(b.GetPixel(x, y), Color.White, 0.25 + r.NextDouble() * 0.5)); }
+        for (int i = 0; i < 34; i++) { int x = r.Next(W), y = r.Next(15); b.SetPixel(x, y, Theme.Mix(b.GetPixel(x, y), Color.White, 0.25 + r.NextDouble() * 0.5)); }
         int sun = r.Next(78, 126), rise = far[sun + 4] - 9;
         for (int y = 0; y < 9; y++) for (int x = 0; x < 9; x++) if (rise + y < H) b.SetPixel(sun + x, rise + y, Theme.Mix(Glow, Color.White, x > 1 && x < 7 && y > 1 && y < 7 ? 0.45 : 0.1));
 
@@ -137,16 +137,14 @@ class Scene : Control
         Graphics g = e.Graphics;
         if (art == null) art = Paint_();
         g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
-        g.DrawImage(art, ClientRectangle, 0, 0, W, H, GraphicsUnit.Pixel);
+        g.DrawImage(art, ClientRectangle, 0, Cut, W, H - Cut, GraphicsUnit.Pixel);
         g.PixelOffsetMode = PixelOffsetMode.Default;
 
         int m = Theme.S(g, 28);
-        Theme.DrawHeart(g, m, Theme.S(g, 19), Theme.S(g, 4));
-        TextRenderer.DrawText(g, "Hardcore Launcher", Theme.Heading, new Point(m + Theme.S(g, 36), Theme.S(g, 20)), Theme.Text, TextFormatFlags.NoPadding);
-        int px = Theme.S(g, title.Length > 12 ? 4 : 5), y = Theme.S(g, subtitle == "" ? 182 : 170);
+        int px = Theme.S(g, title.Length > 12 ? 4 : 5), y = Theme.S(g, subtitle == "" ? 157 : 145);
         Theme.DrawBlocks(g, title, m, y, px, Theme.Text, Color.FromArgb(30, 14, 18));
         if (lives > 1) for (int i = 0, hx = Theme.S(g, 3); i < lives; i++) Theme.DrawHeart(g, m + Theme.BlockWidth(title, px) + Theme.S(g, 20 + i * 25), y + (7 * px - 7 * hx) / 2, hx, i < left);
-        TextRenderer.DrawText(g, subtitle, Theme.Body, new Rectangle(m, Theme.S(g, 217), Theme.S(g, 560), Theme.S(g, 24)), Color.FromArgb(214, 210, 208), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, subtitle, Theme.Body, new Rectangle(m, Theme.S(g, 192), Theme.S(g, 560), Theme.S(g, 24)), Color.FromArgb(214, 210, 208), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }
 

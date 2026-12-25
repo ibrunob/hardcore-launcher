@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -27,6 +28,11 @@ partial class MainForm : Form
 
     public const string Title = "Hardcore Launcher";
 
+    // El menú de arriba. Las tres primeras cambian lo que se ve debajo.
+    readonly Panel nav = new Panel { BackColor = Theme.Deep };
+    readonly Segment homeTab = new Segment("Partida") { Nav = true, Checked = true }, pastTab = new Segment("Historial") { Nav = true }, logTab = new Segment("Registro") { Nav = true };
+    readonly BlockButton help = new BlockButton("Ayuda", Look.Nav) { Key = "F1", AccessibleName = "Ayuda, se abre en el navegador" };
+
     readonly Scene scene = new Scene();
     readonly Segment hostTab = new Segment("Alojar partida"), joinTab = new Segment("Unirme a un amigo");
     readonly BlockButton chip = new BlockButton("", Look.Plain), play = new BlockButton("JUGAR", Look.Primary) { Block = 5 };
@@ -34,7 +40,7 @@ partial class MainForm : Form
     readonly Panel strip = new Panel { BackColor = Theme.Deep }, hostPanel = new Panel(), joinPanel = new Panel(), logPanel = new Panel { Visible = false }, pastPanel = new Panel { Visible = false };
     readonly Panel lamp = new Panel();
     readonly Label state = new Label { Font = Theme.Strong, AutoEllipsis = true, UseMnemonic = false }, detail = new Label { Font = Theme.Small, ForeColor = Theme.Dim, AutoEllipsis = true, UseMnemonic = false };
-    readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain);
+    readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain), undo = new BlockButton("Deshacer", Look.Quiet) { Visible = false };
 
     readonly Panel list = new Panel { AutoScroll = true };
     readonly Label empty = new Label { ForeColor = Theme.Dim, Text = "Añade a tus amigos aquí abajo." };
@@ -53,10 +59,11 @@ partial class MainForm : Form
     bool editAddress;
 
     readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), TabStop = false };
-    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), showLog = new BlockButton("Ver registro", Look.Quiet), showPast = new BlockButton("Historial", Look.Quiet) { Visible = false }, wipe = new BlockButton("Reiniciar todo", Look.Quiet) { Visible = false };
+    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), copyLog = new BlockButton("Copiar", Look.Quiet) { AccessibleName = "Copiar el registro" }, wipe = new BlockButton("Reiniciar todo", Look.Quiet);
+    readonly Label noLog = new Label { ForeColor = Theme.Dim, Text = "Aquí sale lo que dice el servidor cuando alojas la partida." }, noPast = new Label { ForeColor = Theme.Dim, Text = "Todavía no hay intentos. Aparecerán aquí en cuanto juguéis." };
     readonly RunList past = new RunList();
     readonly RecordLine record = new RecordLine();
-    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat:  /skin nombre   ·   /muertes   ·   v" + Updater.Current };
+    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleLeft, Text = "En el chat:  /skin nombre   ·   /muertes" }, number = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "v" + Updater.Current };
     readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
     Updater update; // la versión nueva, si la hay
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -69,20 +76,25 @@ partial class MainForm : Form
         party = new Party(server);
         Text = Title;
         Font = Theme.Body;
-        ClientSize = new Size(900, 634); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+        ClientSize = new Size(900, 653); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; BackColor = Theme.Back; ForeColor = Theme.Text; DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         Theme.DarkTitle(this); Theme.DarkScroll(list); Theme.DarkScroll(log); Theme.DarkScroll(past);
 
-        Put(this, scene, 0, 0, 900, 250);
-        Put(scene, hostTab, 372, 14, 140, 34); Put(scene, joinTab, 512, 14, 160, 34); Put(scene, chip, 692, 14, 180, 34);
-        Put(scene, play, 632, 164, 240, 66);
+        Put(this, nav, 0, 0, 900, 48);
+        Put(nav, new Brand(), 28, 0, 184, 48);
+        Put(nav, homeTab, 228, 0, 86, 48); Put(nav, pastTab, 314, 0, 92, 48); Put(nav, logTab, 406, 0, 92, 48); Put(nav, help, 498, 0, 106, 48); Put(nav, chip, 692, 7, 180, 34);
 
-        Put(this, strip, 0, 250, 900, 58);
+        Put(this, scene, 0, 48, 900, 225);
+        Put(scene, hostTab, 28, 16, 140, 34); Put(scene, joinTab, 168, 16, 160, 34);
+        Put(scene, play, 632, 139, 240, 66);
+
+        Put(this, strip, 0, 273, 900, 58);
         Put(strip, meter, 0, 0, 900, 4);
-        Put(strip, lamp, 28, 16, 10, 10); Put(strip, state, 46, 10, 640, 21); Put(strip, detail, 46, 31, 640, 20); Put(strip, stop, 732, 14, 140, 32);
+        Put(strip, lamp, 28, 16, 10, 10); Put(strip, state, 46, 10, 640, 21); Put(strip, detail, 46, 31, 640, 20); Put(strip, undo, 640, 15, 80, 28); Put(strip, stop, 732, 14, 140, 32);
 
-        foreach (Panel p in new[] { hostPanel, joinPanel, logPanel, pastPanel }) Put(this, p, 0, 308, 900, 286);
+        foreach (Panel p in new[] { hostPanel, joinPanel }) Put(this, p, 0, 331, 900, 286);
+        foreach (Panel p in new[] { logPanel, pastPanel }) Put(this, p, 0, 106, 900, 511); // sin el paisaje: aquí hay cosas que leer
 
         Put(hostPanel, Heading("Quién puede entrar"), 25, 18, 400, 26);
         Put(hostPanel, list, 28, 48, 500, 170); Put(hostPanel, empty, 25, 92, 500, 44);
@@ -100,21 +112,34 @@ partial class MainForm : Form
         Put(joinPanel, backup, 28, 158, 844, 71);
         for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
-        Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, log, 28, 50, 844, 228);
-        Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 642, 26); Put(pastPanel, past, 28, 50, 844, 228);
+        Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, copyLog, 692, 17, 60, 28); Put(logPanel, folder, 768, 17, 104, 28);
+        Put(logPanel, noLog, 25, 52, 600, 24); Put(logPanel, log, 28, 50, 844, 453);
+        Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 510, 26); Put(pastPanel, wipe, 762, 17, 110, 28);
+        Put(pastPanel, noPast, 25, 52, 600, 24); Put(pastPanel, past, 28, 50, 844, 456);
 
-        Put(this, folder, 22, 596, 104, 28); Put(this, showLog, 134, 596, 124, 28); Put(this, showPast, 270, 596, 124, 28); Put(this, wipe, 400, 596, 110, 28); Put(this, tips, 520, 596, 355, 28); Put(this, updateButton, 652, 594, 220, 30);
+        Put(this, tips, 25, 619, 500, 28); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
         Theme.Fit(this);
-        past.ItemHeight = past.Height / 6;
+        past.ItemHeight = past.Height / 12;
+        foreach (var b in new[] { copyLog, folder, wipe, undo }) { b.End = true; Hug(b); }
+        log.Height -= log.Height % log.Font.Height; // sin media línea al final
 
         string emb = Invite.Read();
         if (emb != "" && emb != cfg.embedded) { cfg.embedded = cfg.address = emb; cfg.mode = "join"; cfg.Save(); }
         autoReset.Checked = cfg.autoReset;
         autoReset.CheckedChanged += (s, e) => { cfg.autoReset = autoReset.Checked; cfg.Save(); };
-        address.Box.Text = cfg.address;
+        address.Box.Text = cfg.address; address.Box.AccessibleName = "Dirección de tu amigo";
         hostTab.Checked = cfg.mode != "join"; joinTab.Checked = !hostTab.Checked;
 
-        hostTab.CheckedChanged += (s, e) => { cfg.mode = hostTab.Checked ? "host" : "join"; cfg.Save(); note = ""; logPanel.Visible = pastPanel.Visible = false; Refresh_(); };
+        hostTab.CheckedChanged += (s, e) => { cfg.mode = hostTab.Checked ? "host" : "join"; cfg.Save(); note = ""; Refresh_(); };
+        foreach (var t in new[] { homeTab, pastTab, logTab }) t.CheckedChanged += (s, e) =>
+        {
+            if (!((Segment)s).Checked) return;
+            Refresh_(); if (logTab.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
+        };
+        help.Click += (s, e) => OpenHelp();
+        tip.SetToolTip(homeTab, "Ctrl+1"); tip.SetToolTip(pastTab, "Ctrl+2"); tip.SetToolTip(logTab, "Ctrl+3"); tip.SetToolTip(help, "Abre la página del proyecto en el navegador");
+        const string locked = "Se puede cambiar con el servidor parado y Minecraft cerrado.";
+        Explain(locked, chip, hostTab, joinTab, version); Explain("Se puede cambiar con Minecraft cerrado.", changeAddress, address, paste);
         chip.Click += async (s, e) => await Guard(AskName);
         addFriend.Click += async (s, e) => await Guard(AddFriends);
         friend.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(AddFriends); friend.Box.Focus(); };
@@ -131,9 +156,9 @@ partial class MainForm : Form
         tip.SetToolTip(backup, "Tu launcher guarda una copia del mundo, y la partida puede seguir en tu PC");
         invite.Click += async (s, e) => await Guard(MakeInvite);
         folder.Click += (s, e) => Process.Start("explorer.exe", Game.Quote(Paths.Dir()));
-        showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; pastPanel.Visible = false; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
+        copyLog.Click += (s, e) => Clip(log.Text, "Registro copiado.");
+        undo.Click += async (s, e) => await Guard(undoWork);
         wipe.Click += async (s, e) => await Guard(WipeAll);
-        showPast.Click += (s, e) => { pastPanel.Visible = !pastPanel.Visible; logPanel.Visible = false; Refresh_(); };
         stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
         newWorld.Click += async (s, e) => await Guard(NewWorld);
         version.Click += async (s, e) => await Guard(ChooseVersion);
@@ -171,6 +196,41 @@ partial class MainForm : Form
         Refresh_();
     }
 
+    /// Teclas de toda la ventana.
+    protected override bool ProcessCmdKey(ref Message m, Keys k)
+    {
+        if (k == Keys.F1) OpenHelp();
+        else if (k == (Keys.Control | Keys.D1) || k == (Keys.Control | Keys.NumPad1) || (k == Keys.Escape && !homeTab.Checked)) homeTab.Checked = true;
+        else if (k == (Keys.Control | Keys.D2) || k == (Keys.Control | Keys.NumPad2)) pastTab.Checked = true;
+        else if (k == (Keys.Control | Keys.D3) || k == (Keys.Control | Keys.NumPad3)) logTab.Checked = true;
+        else return base.ProcessCmdKey(ref m, k);
+        return true;
+    }
+
+    /// La ayuda es el README del repositorio.
+    public static void OpenHelp()
+    {
+        const string url = "https://github.com/" + Updater.Repo + "#readme";
+        try { Process.Start(url); }
+        catch (Win32Exception) { Dialog.Tell(ActiveForm, "No se ha podido abrir el navegador", "La ayuda está en " + url); }
+    }
+
+    /// Dice por qué está apagado un control al pasar por encima. Windows no avisa a los que lo están, así que lo mira quien los contiene.
+    void Explain(string why, params Control[] all)
+    {
+        foreach (Control one in all)
+        {
+            Control c = one; bool shown = false;
+            c.Parent.MouseMove += (s, e) =>
+            {
+                bool on = !c.Enabled && c.Visible && !busy && c.Bounds.Contains(e.Location);
+                if (on == shown) return;
+                shown = on; if (on) tip.Show(why, c.Parent, c.Left, c.Bottom + 4, 6000); else tip.Hide(c.Parent);
+            };
+            c.Parent.MouseLeave += (s, e) => { if (shown) { shown = false; tip.Hide(c.Parent); } };
+        }
+    }
+
     static void Put(Control parent, Control c, int x, int y, int w, int h) { c.SetBounds(x, y, w, h); parent.Controls.Add(c); }
 
     void UI(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch (InvalidOperationException) { } }
@@ -181,6 +241,9 @@ partial class MainForm : Form
     void Done(string s) { note = s; }
     void Progress(string s, double v) { UI(() => { if (!busy) return; meter.Value = v; percent = v; Status(s); }); }
     double percent = -1;
+    /// Lo mismo, pero con un botón para volver atrás mientras siga a la vista.
+    void Done(string s, Func<Task> back) { note = undoNote = s; undoWork = back; }
+    string undoNote; Func<Task> undoWork;
     void Clip(string text, string done)
     {
         try { Clipboard.SetText(text); Status(done); }
@@ -251,6 +314,8 @@ partial class MainForm : Form
             if (cfg.offlineName == "") { a = "Falta tu nombre"; }
             else if (!host && cfg.address == "") { a = "Falta la dirección de tu amigo"; if (b == "") b = "Pídesela, o que te mande su launcher, que ya la lleva."; }
         }
+        bool back = !busy && undoWork != null && note != "" && note == undoNote && b.EndsWith(note);
+        undo.Visible = back; state.Width = detail.Width = (back ? undo.Left : stop.Left) - detail.Left - strip.Height / 6;
         if (state.Text != a) state.Text = a; if (detail.Text != b) detail.Text = b; lamp.BackColor = c;
         detail.Visible = b != ""; // con una sola línea, centrada en la franja
         state.Top = b == "" ? (strip.Height - state.Height) / 2 : strip.Height * 10 / 58; lamp.Top = state.Top + (state.Height - lamp.Height) / 2 + 1;
@@ -287,17 +352,16 @@ partial class MainForm : Form
         hostTab.Enabled = joinTab.Enabled = !locked;
         play.Text = playing ? "JUGANDO" : run ? "ENTRAR" : "JUGAR"; play.Enabled = !busy && !playing;
         stop.Visible = run; stop.Enabled = !busy;
-        updateButton.Visible = update != null; tips.Visible = update == null; updateButton.Enabled = !locked;
+        updateButton.Visible = update != null; number.Visible = update == null; updateButton.Enabled = !locked;
         if (update != null) updateButton.Text = "Actualizar a la " + update.Version;
         var runs = History(host);
-        if (!host) logPanel.Visible = false; if (runs == null) pastPanel.Visible = false;
-        if (pastPanel.Visible) { past.Fill(runs, host ? ServerHost.PastWorlds : 0); record.Show(runs.all.Count > 1 ? runs.Best() : null); }
-        bool below = logPanel.Visible || pastPanel.Visible;
-        hostPanel.Visible = host && !below; joinPanel.Visible = !host && !below;
-        showLog.Visible = host; showLog.Text = logPanel.Visible ? "Cerrar registro" : "Ver registro";
-        showPast.Visible = runs != null; showPast.Text = pastPanel.Visible ? "Cerrar historial" : "Historial"; Hug(showLog); Hug(showPast); Hug(wipe);
-        showPast.Left = host ? showLog.Right + strip.Height * 21 / 58 : showLog.Left;
-        wipe.Visible = pastPanel.Visible && host && !Paths.Borrowed; wipe.Enabled = !busy; wipe.Left = showPast.Right + strip.Height * 21 / 58;
+        if (runs != null && pastTab.Checked) past.Fill(runs, host ? ServerHost.PastWorlds : 0);
+        record.Show(runs != null && runs.all.Count > 1 ? runs.Best() : null);
+        past.Visible = runs != null; noPast.Visible = runs == null; log.Visible = copyLog.Visible = log.TextLength > 0; noLog.Visible = log.TextLength == 0;
+        bool home = homeTab.Checked, mine = runs != null && host && !Paths.Borrowed;
+        wipe.Visible = mine; wipe.Enabled = !busy; record.Width = (mine ? wipe.Left - strip.Height * 22 / 58 : past.Right) - record.Left;
+        strip.Top = home ? scene.Bottom : nav.Bottom; scene.Visible = home;
+        hostPanel.Visible = host && home; joinPanel.Visible = !host && home; pastPanel.Visible = pastTab.Checked; logPanel.Visible = logTab.Checked;
 
         // Jugadores: primero uno mismo, luego la lista, y por último quien esté dentro sin estar en ella.
         var names = Friends(); if (me != "") names.Insert(0, me);
@@ -349,8 +413,8 @@ partial class MainForm : Form
         Describe();
     }
     string shownNames;
-    /// Deja un botón de solo texto justo del ancho de lo que pone: si sobrara, taparía al de al lado.
-    void Hug(BlockButton b) { int w = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 12 / 58; if (b.Width != w) b.Width = w; }
+    /// Deja un botón de solo texto justo del ancho de lo que pone, sin mover su borde derecho.
+    void Hug(BlockButton b) { int w = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPadding).Width + strip.Height * 12 / 58; b.SetBounds(b.Right - w + strip.Height * 6 / 58, b.Top, w, b.Height); }
     static void SetText(Label l, string t) { if (l.Text != t) l.Text = t; }
 
     void AddLog(string line)
@@ -461,10 +525,11 @@ partial class MainForm : Form
     async Task RemoveFriend(string name)
     {
         if (server.Online.Contains(name, StringComparer.OrdinalIgnoreCase) && !Dialog.Ask(this, "¿Quitar a " + name + "?", "Está jugando y saldrá de la partida.", "Quitar", "Cancelar", true)) return;
+        string before = Allow;
         Allow = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
         await WriteAllowed();
         party.Forget(name);
-        Done(name + " ya no puede entrar.");
+        Done(name + " ya no puede entrar.", async () => { Allow = before; await WriteAllowed(); Done(name + " puede entrar otra vez."); });
     }
 
     async Task WriteAllowed()

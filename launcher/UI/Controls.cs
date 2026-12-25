@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-enum Look { Primary, Plain, Quiet }
+enum Look { Primary, Plain, Quiet, Nav }
 
 /// Botón de bloque: luz arriba, sombra abajo, y se hunde al pulsarlo.
 class BlockButton : Button
@@ -11,6 +11,8 @@ class BlockButton : Button
     public Look Look = Look.Plain;
     public int Block; // si no es 0, el texto se dibuja con letra de bloques de este tamaño
     public string Head; // cara de jugador a la izquierda del texto
+    public bool End; // el texto de los secundarios, pegado a la derecha
+    public string Key; // en el menú de arriba, la tecla que hace lo mismo
     bool over, down;
 
     public BlockButton(string text, Look look)
@@ -37,10 +39,24 @@ class BlockButton : Button
             // Acción secundaria: solo texto subrayado, alineado con lo de encima.
             ink = Enabled ? Theme.Mix(Theme.Dim, Theme.Text, over ? 1 : 0.35) : Theme.Mix(Theme.Dim, Theme.Back, 0.45);
             Size t = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPadding);
-            int x = Theme.S(g, 6), y = (Height - t.Height) / 2 + push;
+            int x = End ? Width - t.Width - Theme.S(g, 6) : Theme.S(g, 6), y = (Height - t.Height) / 2 + push;
             TextRenderer.DrawText(g, Text, Font, new Point(x, y), ink, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             if (Enabled) Theme.Fill(g, Theme.Mix(Theme.Back, ink, over ? 1 : 0.35), x, y + t.Height, t.Width, Math.Max(1, u / 2));
             if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, u)) g.DrawRectangle(p, u / 2f, u / 2f, Width - u, Height - u);
+            return;
+        }
+        else if (Look == Look.Nav)
+        {
+            Theme.Fill(g, over ? Theme.Panel : Parent.BackColor, 0, 0, Width, Height);
+            const TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
+            int tw = TextRenderer.MeasureText(g, Text, Font, Size.Empty, f).Width, kw = TextRenderer.MeasureText(g, Key, Theme.Small, Size.Empty, f).Width, gap = Theme.S(g, 8), pad = Theme.S(g, 5), kh = Theme.S(g, 20);
+            int x = (Width - tw - gap - kw - pad * 2) / 2;
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(x, push, tw + 4, Height), over ? Theme.Text : Theme.Dim, f);
+            x += tw + gap; int y = (Height - kh) / 2 + push + u / 2;
+            // La tecla, dibujada como una tecla.
+            Theme.Fill(g, Theme.Line, x, y, kw + pad * 2, kh); Theme.Fill(g, Theme.Mix(Theme.Line, Color.Black, 0.4), x, y + kh - u, kw + pad * 2, u);
+            TextRenderer.DrawText(g, Key, Theme.Small, new Rectangle(x + pad, y, kw + 4, kh - u), Theme.Text, f);
+            if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, u)) g.DrawRectangle(p, u, u, Width - u * 2, Height - u * 2);
             return;
         }
         else
@@ -73,10 +89,11 @@ class BlockButton : Button
     }
 }
 
-/// Una de las dos pestañas de arriba.
+/// Una pestaña: las del menú de arriba, y las de alojar o unirse.
 class Segment : RadioButton
 {
     bool over;
+    public bool Nav; // en el menú, sin caja: solo la raya de debajo
     public Segment(string text)
     {
         Text = text; Cursor = Cursors.Hand; Font = Theme.Strong; Appearance = Appearance.Button; TabStop = true;
@@ -87,10 +104,24 @@ class Segment : RadioButton
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; int u = Theme.S(g, 2);
-        Theme.Fill(g, Checked ? Theme.Line : over && Enabled ? Theme.Panel : Theme.Deep, 0, 0, Width, Height);
-        if (Checked) Theme.Fill(g, Enabled ? Theme.Text : Theme.Dim, 0, Height - u, Width, u);
+        Theme.Fill(g, Checked && !Nav ? Theme.Line : over && Enabled ? Theme.Panel : Theme.Deep, 0, 0, Width, Height);
+        int side = Nav ? Theme.S(g, 12) : 0, lip = Nav ? u + Theme.S(g, 1) : u;
+        if (Checked) Theme.Fill(g, Enabled ? Theme.Text : Theme.Dim, side, Height - lip, Width - side * 2, lip);
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, Checked ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, u)) g.DrawRectangle(p, u, u, Width - u * 2, Height - u * 2);
+    }
+}
+
+/// El corazón y el nombre, a la izquierda del menú.
+class Brand : Control
+{
+    public Brand() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); Text = "Hardcore Launcher"; Font = Theme.Heading; TabStop = false; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; int px = Theme.S(g, 4);
+        Theme.Fill(g, Parent.BackColor, 0, 0, Width, Height);
+        Theme.DrawHeart(g, 0, (Height - 7 * px) / 2, px);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(g, 36), 0, Width, Height), Theme.Text, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
     }
 }
 
@@ -186,7 +217,7 @@ class Field : Panel
     public Field(string hint)
     {
         BackColor = Theme.Deep; DoubleBuffered = true; Cursor = Cursors.IBeam;
-        Controls.Add(Box); Theme.Hint(Box, hint);
+        Controls.Add(Box); Theme.Hint(Box, hint); Box.AccessibleName = hint;
         Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate();
         Click += (s, e) => Box.Focus();
         Box.TextChanged += (s, e) => { if (bad) Bad = false; };

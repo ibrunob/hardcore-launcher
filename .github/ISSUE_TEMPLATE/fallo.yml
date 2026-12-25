@@ -1,0 +1,35 @@
+name: Algo no funciona
+description: Un fallo del launcher o de la partida
+labels: [bug]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué ha pasado
+      description: Qué estabas haciendo, qué esperabas y qué ha salido. Una captura ayuda.
+    validations:
+      required: true
+  - type: input
+    id: launcher
+    attributes:
+      label: Versión del launcher
+      description: Está abajo a la derecha.
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Versión de Minecraft
+  - type: dropdown
+    id: papel
+    attributes:
+      label: Quién eras
+      options:
+        - Quien aloja la partida
+        - Quien se une a un amigo
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro
+      description: «Registro» → «Copiar». Es público, así que quita antes los nombres y direcciones que no quieras enseñar.
+      render: text

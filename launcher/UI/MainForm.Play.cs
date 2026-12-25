@@ -62,7 +62,7 @@ partial class MainForm
             party.Crash();
             UI(async () =>
             {
-                Status("El servidor se ha cerrado solo. Mira «Ver registro»." + (followed ? " Si un amigo sigue la partida, entrarás en ella." : ""));
+                Status("El servidor se ha cerrado solo. Mira «Registro»." + (followed ? " Si un amigo sigue la partida, entrarás en ella." : ""));
                 if (followed) await Task.Delay(120000);
                 if (relay == r && r != null && !party.Guest && !server.Running) { r.Close(); relay = null; }
             });
@@ -325,7 +325,7 @@ partial class MainForm
             if (!server.Running) server.Use(false);
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             if (p.ExitCode != 0 && (DateTime.Now - started).TotalSeconds < 90)
-                Status("Minecraft se ha cerrado con un error. Mira game\\logs\\latest.log en «Abrir carpeta».");
+                Status("Minecraft se ha cerrado con un error. Mira game\\logs\\latest.log en «Registro», «Abrir carpeta».");
             else Status(server.Running ? "Has salido del juego. Tus amigos pueden seguir." : "");
             Refresh_();
         });
@@ -588,7 +588,7 @@ partial class MainForm
         if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
         Status("Borrando los intentos…");
         await Task.Run(() => server.Wipe());
-        pastPanel.Visible = false;
+        homeTab.Checked = true;
         Done("Todo a cero. Pulsa JUGAR para el intento 1.");
     }
 }
