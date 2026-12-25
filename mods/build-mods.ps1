@@ -1,5 +1,5 @@
-# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
-# replay usa clases de Minecraft: compila contra la versión indicada. sharedlife, contra la más antigua en la que funciona.
+# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar) y el del juego (speedrun.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
+# replay usa clases de Minecraft: compila contra la versión indicada. sharedlife y speedrun, contra la más antigua en la que funcionan.
 param([string]$Minecraft = '26.4.1')
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
@@ -29,14 +29,24 @@ function Use-Minecraft($version) {
     Get-File 'https://repo1.maven.org/maven2/io/github/llamalad7/mixinextras-common/0.5.0/mixinextras-common-0.5.0.jar' 'mixinextras.jar'
     New-Item -ItemType File -Force "$tmp\listo" | Out-Null
 }
+# El del jugador necesita además las clases del propio juego, que van aparte para que los del servidor no las vean.
+function Use-Client($version) {
+    if (Test-Path "$tmp\client.jar") { return }
+    $v = ($web.DownloadString('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json') | ConvertFrom-Json).versions | Where-Object id -eq $version
+    $web.DownloadFile(($web.DownloadString($v.url) | ConvertFrom-Json).downloads.client.url, "$tmp\client.jar.tmp")
+    Move-Item "$tmp\client.jar.tmp" "$tmp\client.jar"
+}
 $jar = (Get-ChildItem 'C:\Program Files\Java\*\bin\jar.exe' | Sort-Object { [int]($_.FullName -replace '.*jdk-(\d+).*', '$1' -replace '\D.*', '0') } | Select-Object -Last 1).FullName
-foreach ($mod in 'tabheads', 'replay', 'sharedlife') {
-    Use-Minecraft $(if ($mod -eq 'sharedlife') { '26.1' } else { $Minecraft })
+foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun') {
+    $version = if ($mod -in 'sharedlife', 'speedrun') { '26.1' } else { $Minecraft }
+    Use-Minecraft $version
+    $cp = "$lib\*"
+    if ($mod -eq 'speedrun') { Use-Client $version; $cp = "$tmp\client.jar;$cp" }
     $out = "$tmp\$mod"
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     New-Item -ItemType Directory $out | Out-Null
     $src = Get-ChildItem -Recurse "$PSScriptRoot\$mod" -Filter *.java | ForEach-Object FullName
-    & (Join-Path (Split-Path $jar) 'javac.exe') --release 25 -proc:none -nowarn -encoding UTF-8 -cp "$lib\*" -d $out $src
+    & (Join-Path (Split-Path $jar) 'javac.exe') --release 25 -proc:none -nowarn -encoding UTF-8 -cp $cp -d $out $src
     if ($LASTEXITCODE) { throw "No ha compilado $mod" }
     Copy-Item "$PSScriptRoot\$mod\*.json" $out
     & $jar --create --file "$PSScriptRoot\$mod.jar" --no-manifest -C $out .
