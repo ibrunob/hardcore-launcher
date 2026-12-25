@@ -28,6 +28,24 @@ class Game
     static string ManifestText() { return Net.GetCached(Manifest, Path.Combine(Paths.Dir("versions"), "manifest.json")); }
     public static string LatestId() { return Json.Parse(ManifestText()).Str("latest", "release"); }
 
+    // ---------- qué se puede jugar ----------
+
+    /// Las versiones se comparan por número: 1.21.11 va antes que 26.1.
+    public static Version Number(string id) { Version v; return Version.TryParse(id, out v) ? v : new Version(99, 0); }
+    /// Hasta la 1.20.5 no se puede pasar a los jugadores a otro mundo ni a otro PC sin que salgan del juego.
+    static readonly Version Oldest = new Version(1, 20, 5);
+    /// Las que se pueden alojar, de la más nueva a la más antigua.
+    public static List<string> Playable()
+    {
+        return Json.Parse(ManifestText()).Arr("versions").Where(v => v.Str("type") == "release").Select(v => v.Str("id")).Where(id => Number(id) >= Oldest).OrderByDescending(Number).ToList();
+    }
+    /// SkinsRestorer no está para las anteriores.
+    public static bool HasSkins(string id) { return Number(id) >= new Version(1, 21, 6); }
+    /// Los mods propios usan los nombres de Minecraft tal cual, y antes de la 26.1 venían ofuscados.
+    public static bool HasHeads(string id) { return Number(id) >= new Version(26, 1); }
+    /// El de las repeticiones está escrito para la 26.4.
+    public static bool HasReplays(string id) { return Number(id) >= new Version(26, 4); }
+
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
     public static string InstalledId()
     {

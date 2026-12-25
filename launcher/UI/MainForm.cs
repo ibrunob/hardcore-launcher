@@ -42,7 +42,7 @@ partial class MainForm : Form
     readonly BlockButton addFriend = new BlockButton("Añadir", Look.Plain);
     readonly Label friendError = new Label { ForeColor = Theme.RedText, Font = Theme.Small, UseMnemonic = false };
     readonly Label inviteText = new Label { ForeColor = Theme.Dim };
-    readonly BlockButton invite = new BlockButton("Crear launcher para amigos", Look.Plain), copy = new BlockButton("Copiar mi dirección", Look.Quiet), newWorld = new BlockButton("Empezar otro mundo", Look.Quiet);
+    readonly BlockButton invite = new BlockButton("Crear launcher para amigos", Look.Plain), copy = new BlockButton("Copiar mi dirección", Look.Quiet), newWorld = new BlockButton("Empezar otro mundo", Look.Quiet), version = new BlockButton("", Look.Quiet);
     readonly Toggle autoReset = new Toggle("Mundo nuevo si muere alguien");
 
     readonly Label addressText = new Label { ForeColor = Theme.Dim };
@@ -90,7 +90,7 @@ partial class MainForm : Form
         Put(hostPanel, inviteText, 569, 46, 306, 40);
         Put(hostPanel, invite, 572, 92, 300, 38); Put(hostPanel, copy, 566, 136, 306, 28);
         Put(hostPanel, Heading("Este mundo"), 569, 178, 300, 26);
-        Put(hostPanel, autoReset, 572, 208, 300, 26); Put(hostPanel, newWorld, 566, 242, 306, 28);
+        Put(hostPanel, autoReset, 572, 208, 300, 26); Put(hostPanel, version, 566, 242, 150, 28); Put(hostPanel, newWorld, 726, 242, 146, 28);
 
         Put(joinPanel, Heading("La partida de tu amigo"), 25, 18, 400, 26);
         Put(joinPanel, addressText, 25, 46, 506, 40);
@@ -131,6 +131,7 @@ partial class MainForm : Form
         showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
         stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
         newWorld.Click += async (s, e) => await Guard(NewWorld);
+        version.Click += async (s, e) => await Guard(ChooseVersion);
         play.Click += async (s, e) => await Guard(Play);
         updateButton.Click += async (s, e) => await Guard(InstallUpdate);
         clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
@@ -290,6 +291,7 @@ partial class MainForm : Form
         bool shareable = Share() != "";
         SetText(inviteText, run && shut != "" ? "Ahora no pueden entrar desde fuera. Para el servidor y vuelve a encenderlo para reintentarlo." : shareable ? "Mándales un launcher que ya sabe llegar a tu partida. Solo tienen que pulsar JUGAR." : "Podrás invitarlos en cuanto enciendas el servidor por primera vez. Pulsa JUGAR.");
         invite.Enabled = !busy && shareable; copy.Visible = shareable;
+        version.Text = cfg.version == "" ? "Versión: la última" : "Versión: " + cfg.version; version.Enabled = !locked;
         newWorld.Enabled = !busy; newWorld.Visible = ServerHost.HasWorld;
 
         bool given = !editAddress && cfg.embedded != "" && cfg.address == cfg.embedded;

@@ -33,14 +33,16 @@ class Deaths
     public int Total { get { lock (count) return count.Values.Sum(); } }
 
     /// Al arrancar un mundo, nuevo o no.
-    public void Setup(Action<string> command)
+    public void Setup(string version, Action<string> command)
     {
         command("scoreboard objectives add muertes deathCount " + Text(Title, "red"));
         command("scoreboard objectives setdisplay sidebar muertes");
         command("scoreboard objectives add vidas health " + Text("Vidas", "red"));
         command("scoreboard objectives modify vidas rendertype hearts");
         command("scoreboard objectives setdisplay list vidas");
-        command("gamerule locator_bar true"); // la barra que indica hacia dónde están los demás
+        // La barra que indica hacia dónde están los demás. Existe desde la 1.21.6 y en la 1.21.11 cambió de nombre.
+        Version v = Game.Number(version);
+        if (v >= new Version(1, 21, 6)) command("gamerule " + (v >= new Version(1, 21, 11) ? "locator_bar" : "locatorBar") + " true");
         lock (count) foreach (var kv in count) command("scoreboard players set " + kv.Key + " muertes " + kv.Value);
     }
 
@@ -56,7 +58,7 @@ class Deaths
         line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: (System chat: )?", "");
         var m = Regex.Match(line, @"^(\w{3,16}) has (\d+) \[" + Title + @"\]$");
         if (m.Success) { Update(m.Groups[1].Value, int.Parse(m.Groups[2].Value)); return true; }
-        if (Regex.IsMatch(line, @"^[A-Z][^<>]*\[(" + Title + @"|Vidas)\]|^An objective already exists|^Nothing changed\.|^Game rule locator_bar ")) return true;
+        if (Regex.IsMatch(line, @"^[A-Z][^<>]*\[(" + Title + @"|Vidas)\]|^An objective already exists|^Nothing changed\.|^Game ?rule locator_?[bB]ar ")) return true;
 
         m = Regex.Match(line, @"^(\w{3,16}) (\(formerly known as \w+\) )?joined the game$");
         if (m.Success)

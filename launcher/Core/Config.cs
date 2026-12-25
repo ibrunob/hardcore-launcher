@@ -16,6 +16,7 @@ class Config
     public string offlineName = ""; // nombre con el que se juega
     public string backup = "";    // «yes» si este PC puede seguir la partida de un amigo; vacío si no se ha preguntado
     public string party = "", partyAddress = ""; // la última partida ajena y la dirección con la que se entró
+    public string version = "";   // Minecraft para alojar; vacío es siempre la última
     public bool eula;
     public bool autoReset = true;  // empezar otro mundo cuando muere alguien
 

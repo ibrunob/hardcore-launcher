@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 /// Aviso o pregunta con el aspecto del launcher, en vez de la ventana gris de Windows.
@@ -44,6 +45,47 @@ class Dialog : Form
             if (careful) { d.AcceptButton = d.no; d.ActiveControl = d.no; }
             return d.ShowDialog(owner) == DialogResult.OK;
         }
+    }
+}
+
+/// Elige la versión de Minecraft con la que se aloja.
+class VersionDialog : Dialog
+{
+    readonly ListBox list = new ListBox { BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Text, Font = Theme.Body, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false };
+    readonly Label note = new Label { ForeColor = Theme.Dim, Font = Theme.Small, UseMnemonic = false };
+    readonly string[] ids;
+    /// Vacío es «siempre la última».
+    public string Value { get { return list.SelectedIndex <= 0 ? "" : ids[list.SelectedIndex - 1]; } }
+
+    /// world: la versión del mundo que hay, o null.
+    public VersionDialog(string[] ids, string now, string world) : base("¿Con qué versión queréis jugar?", "Tus amigos no tienen que elegir nada: su launcher abre la misma que tu partida. La primera vez hay que descargarla.", "Elegir", "Cancelar", 262)
+    {
+        this.ids = ids;
+        Theme.DarkScroll(list);
+        list.Items.Add("Siempre la última (" + ids[0] + ")"); list.Items.AddRange(ids.Select(v => v == world ? v + "  ·  la de este mundo" : v).ToArray());
+        list.SetBounds(24, bottom + 12, 400, 196); note.SetBounds(21, bottom + 218, 406, 40);
+        Controls.Add(list); Controls.Add(note);
+        Theme.Fit(this);
+        list.ItemHeight = list.Height / 7;
+        list.DrawItem += (s, e) =>
+        {
+            if (e.Index < 0) return;
+            bool on = (e.State & DrawItemState.Selected) != 0;
+            Theme.Fill(e.Graphics, on ? Theme.Line : Theme.Deep, e.Bounds.X, e.Bounds.Y, e.Bounds.Width, e.Bounds.Height);
+            var r = e.Bounds; r.X += Theme.S(e.Graphics, 10);
+            TextRenderer.DrawText(e.Graphics, (string)list.Items[e.Index], list.Font, r, Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        };
+        list.SelectedIndexChanged += (s, e) => note.Text = Note(Value == "" ? ids[0] : Value, world);
+        list.DoubleClick += (s, e) => { if (list.SelectedIndex >= 0) DialogResult = DialogResult.OK; };
+        list.SelectedIndex = Math.Max(0, Array.IndexOf(ids, now) + 1);
+        list.TabIndex = 0; ActiveControl = list;
+    }
+
+    static string Note(string id, string world)
+    {
+        string missing = !Game.HasSkins(id) ? "En esta no hay /skin ni repeticiones de las muertes." : !Game.HasReplays(id) ? "En esta no hay repeticiones de las muertes." : "";
+        string change = world == null || world == id ? "" : Game.Number(id) < Game.Number(world) ? "Vuestro mundo es de la " + world + " y no se puede bajar de versión: habría que empezar otro." : "Vuestro mundo está en la " + world + " y habría que actualizarlo.";
+        return (change + " " + missing).Trim();
     }
 }
 

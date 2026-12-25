@@ -28,11 +28,18 @@ static class Skins
         // El mod no debe actualizarse por su cuenta: lo hace el launcher en cada arranque.
         File.WriteAllText(Path.Combine(Paths.InServer("config", "skinsrestorer"), "noautoupdate.txt"), "");
         HideWarning(Path.Combine(Paths.Server, "config", "skinsrestorer", "config.yml"));
-        foreach (string own in new[] { "tabheads.jar", "replay.jar" })
-            using (var from = typeof(Skins).Assembly.GetManifestResourceStream(own))
-            using (var to = File.Create(Path.Combine(Paths.Server, "mods", own))) from.CopyTo(to);
+        Own("tabheads.jar", Game.HasHeads(g.Id));
+        Own("replay.jar", Game.HasReplays(g.Id));
         File.WriteAllText(Path.Combine(Paths.Server, "fabric-server-launcher.properties"), "serverJar=" + Escape(g.ServerJar.Replace('\\', '/')) + "\n");
         return jar;
+    }
+
+    static void Own(string mod, bool use)
+    {
+        string f = Path.Combine(Paths.Server, "mods", mod);
+        if (!use) { File.Delete(f); return; }
+        using (var from = typeof(Skins).Assembly.GetManifestResourceStream(mod))
+        using (var to = File.Create(f)) from.CopyTo(to);
     }
 
     /// El aviso de «Minecraft pirateado» es para launchers que cambian las skins; este no lo hace.

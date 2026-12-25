@@ -25,6 +25,7 @@ class ServerHost
     {
         public Process P; public int Port;
         public volatile bool Replay, Seen; // tiene el mod de repeticiones; ya se ha visto entera una vez
+        public volatile bool Closing; // ha empezado a pararse
     }
     Box cur, next;
 
@@ -433,6 +434,8 @@ class ServerHost
             if (moved.Success) MoveOrder = moved.Groups[1].Value;
             var wait = saved;
             if (wait != null && Regex.IsMatch(line, @"\]: (System chat: )?Saved the game$")) wait.Set();
+            if (line.EndsWith("]: Stopping server")) box.Closing = true;
+            else if (box.Closing && line.EndsWith("All dimensions are saved")) Finish(box);
             if (line.EndsWith("]: hcl-replay lista")) box.Replay = true;
             else if (line.Contains("]: hcl-replay vista") || line.Contains("]: hcl-replay error")) box.Seen = true;
             bool quiet = deaths.Read(line, c => Send(box, c)) || (line.Contains("]: hcl-replay ") && !line.Contains("error"))
@@ -447,6 +450,7 @@ class ServerHost
         p.ErrorDataReceived += onLine;
         p.Exited += (s, e) =>
         {
+            p.WaitForExit(); // las últimas líneas, que son las que dicen qué ha pasado, llegan después que este aviso
             string last; lock (tail) last = string.Join("\n", tail);
             if (box == cur && !resetting)
                 try { RestorePlayer(); } catch (Exception x) { Log("No se pudieron recolocar los datos del jugador, se reintentará al encender: " + x.Message); }
@@ -465,7 +469,7 @@ class ServerHost
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         ready.Task.GetAwaiter().GetResult();
-        deaths.Setup(c => Send(box, c));
+        deaths.Setup(game.Id, c => Send(box, c));
         // En un mundo recién creado dice «Done» un poco antes de aceptar a nadie, y corta a quien entre en ese momento.
         for (int i = 0; i < 120 && !p.HasExited && Game.PingVersion("127.0.0.1", box.Port) == null; i++) Thread.Sleep(500);
 #if TEST
@@ -473,6 +477,16 @@ class ServerHost
 #endif
         if (main) proxy.Release(box.Port);
         return box;
+    }
+
+    /// Con Minecraft 1.21, el mod de skins deja el proceso abierto para siempre aunque el servidor ya haya terminado
+    /// y guardado todo: se le da un margen y se cierra.
+    static async void Finish(Box box)
+    {
+        await Task.Delay(5000);
+        try { if (!box.P.HasExited) box.P.Kill(); }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { } // se estaba cerrando justo ahora
     }
 
     /// La orden de traslado de esta versión de Minecraft, que da el mod; vacía si no ha podido.

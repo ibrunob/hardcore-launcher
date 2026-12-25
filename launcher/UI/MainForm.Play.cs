@@ -390,13 +390,34 @@ partial class MainForm
         StartClient(game, "127.0.0.1", serverPort);
     }
 
-    /// Última versión, salvo que el mundo ya exista en otra: actualizarlo no tiene vuelta atrás, así que se pregunta.
+    async Task ChooseVersion()
+    {
+        Status("Mirando qué versiones hay…");
+        var ids = await Task.Run(() => Game.Playable().ToArray());
+        string world = ServerHost.WorldVersion;
+        using (var d = new VersionDialog(ids, cfg.version, world))
+        {
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            cfg.version = d.Value; cfg.Save();
+        }
+        string want = cfg.version == "" ? ids[0] : cfg.version;
+        Done("Pulsa JUGAR para jugar en la " + want + (world == null || world == want ? "." : ". Antes te preguntará qué hacer con el mundo."));
+    }
+
+    /// La versión elegida, salvo que el mundo sea de otra: actualizarlo no tiene vuelta atrás y bajarlo no se puede, así que se pregunta.
     async Task<string> PickVersion()
     {
-        string latest = await Task.Run(() => Game.LatestId()), current = ServerHost.WorldVersion;
+        string latest = cfg.version != "" ? cfg.version : await Task.Run(() => Game.LatestId()), current = ServerHost.WorldVersion;
         if (current == null || current == latest) return latest;
-        if (!Dialog.Ask(this, "Ha salido Minecraft " + latest, "Vuestro mundo está en la " + current + ". Si lo actualizas no se puede volver atrás, aunque antes se guarda una copia.\n\nTambién podéis seguir en la " + current + " y decidirlo otro día.",
-            "Actualizar el mundo", "Seguir en la " + current, true)) return current;
+        if (Game.Number(latest) < Game.Number(current))
+        {
+            if (Dialog.Ask(this, "Vuestro mundo es de la " + current, "Minecraft no puede abrirlo en la " + latest + ", que es más antigua. Para jugar en ella hay que empezar otro mundo.\n\nEl actual no se borra: se guarda en la carpeta «mundos_anteriores».",
+                "Empezar otro mundo", "Seguir en la " + current, true)) { await Task.Run(() => ServerHost.ArchiveWorld()); return latest; }
+            cfg.version = current; cfg.Save();
+            return current;
+        }
+        if (!Dialog.Ask(this, cfg.version != "" ? "¿Actualizar el mundo a la " + latest + "?" : "Ha salido Minecraft " + latest, "Vuestro mundo está en la " + current + ". Si lo actualizas no se puede volver atrás, aunque antes se guarda una copia.\n\nTambién podéis seguir en la " + current + " y decidirlo otro día.",
+            "Actualizar el mundo", "Seguir en la " + current, true)) { if (cfg.version != "") { cfg.version = current; cfg.Save(); } return current; }
         Status("Guardando una copia del mundo…");
         await Task.Run(() => ServerHost.BackupWorld());
         return latest;
@@ -428,7 +449,7 @@ partial class MainForm
         try { result = await Task.Run(() => key != null ? OpenTunnel(key, port) : OpenRouter(port)); party.Address = cfg.hostAddress; }
         catch (Exception e) { result = shut = "Tus amigos aún no pueden entrar. " + e.Message.Replace("\n", " "); }
         party.BeginHost();
-        Done(noSkins == null ? result : result + " Esta vez sin /skin: mira el registro.");
+        Done(noSkins == null || !Game.HasSkins(game.Id) ? result : result + " Esta vez sin /skin: mira el registro.");
         Refresh_();
     }
 
