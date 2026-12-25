@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Hardcore Launcher")]
 [assembly: AssemblyProduct("Hardcore Launcher")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 static class Program
 {
@@ -15,11 +15,13 @@ static class Program
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         bool first = true;
 #if !TEST
         var mutex = new Mutex(true, "HardcoreLauncher-single", out first);
+        // Recién actualizado: la versión anterior todavía se está cerrando.
+        if (!first && Array.IndexOf(args, Updater.After) >= 0) try { first = mutex.WaitOne(30000); } catch (AbandonedMutexException) { first = true; }
 #endif
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

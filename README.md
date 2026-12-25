@@ -5,6 +5,7 @@ Launcher para Windows con el que varios amigos intentan pasarse Minecraft en har
 - **Sin instalar nada:** descarga Minecraft y Java de los servidores de Mojang. Los jugadores usan el juego normal, sin mods.
 - **Sin abrir puertos:** los launchers se conectan directamente entre sí con [dumbpipe](https://github.com/n0-computer/dumbpipe). Si sus redes no lo permiten, pasan por un relé público.
 - **Relevo de host:** los amigos guardan una copia del mundo. Si quien aloja se cae, la partida sigue en otro PC.
+- **Se actualiza solo:** al abrirse mira si hay una release nueva en este repositorio y ofrece instalarla.
 - **Sin resource packs:** el juego se abre sin poder cargar ni añadir ninguno, para que nadie use uno de rayos X.
 - **En el juego:** `/skin nombre` cambia la skin y `/muertes` vuelve a poner las muertes. Hay marcador de muertes, y vidas y cabezas en el Tab.
 
@@ -16,6 +17,8 @@ powershell -ExecutionPolicy Bypass -File mods\build-mods.ps1 # solo si cambian l
 ```
 
 El launcher usa el compilador de C# que trae Windows (C# 5, .NET Framework 4), así que no hace falta instalar nada.
+
+Para publicar una versión: subir el número de `AssemblyVersion` en `launcher/Program.cs`, hacer commit y ejecutar `release.ps1 -Notes "Qué cambia"`.
 
 ## Carpetas
 

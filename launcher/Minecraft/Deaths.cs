@@ -40,6 +40,7 @@ class Deaths
         command("scoreboard objectives add vidas health " + Text("Vidas", "red"));
         command("scoreboard objectives modify vidas rendertype hearts");
         command("scoreboard objectives setdisplay list vidas");
+        command("gamerule locator_bar true"); // la barra que indica hacia dónde están los demás
         lock (count) foreach (var kv in count) command("scoreboard players set " + kv.Key + " muertes " + kv.Value);
     }
 
@@ -55,7 +56,7 @@ class Deaths
         line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: (System chat: )?", "");
         var m = Regex.Match(line, @"^(\w{3,16}) has (\d+) \[" + Title + @"\]$");
         if (m.Success) { Update(m.Groups[1].Value, int.Parse(m.Groups[2].Value)); return true; }
-        if (Regex.IsMatch(line, @"^[A-Z][^<>]*\[(" + Title + @"|Vidas)\]|^An objective already exists|^Nothing changed\.")) return true;
+        if (Regex.IsMatch(line, @"^[A-Z][^<>]*\[(" + Title + @"|Vidas)\]|^An objective already exists|^Nothing changed\.|^Game rule locator_bar ")) return true;
 
         m = Regex.Match(line, @"^(\w{3,16}) (\(formerly known as \w+\) )?joined the game$");
         if (m.Success)

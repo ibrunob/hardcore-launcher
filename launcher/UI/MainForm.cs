@@ -55,7 +55,9 @@ partial class MainForm : Form
 
     readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), TabStop = false };
     readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), showLog = new BlockButton("Ver registro", Look.Quiet);
-    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat del juego:  /skin nombre  cambia tu skin,  /muertes  repite las muertes" };
+    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat del juego:  /skin nombre  cambia tu skin,  /muertes  repite las muertes   ·   v" + Updater.Current };
+    readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
+    Updater update; // la versión nueva, si la hay
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
 
     static Label Heading(string t) { return new Label { Text = t, Font = Theme.Heading }; }
@@ -102,7 +104,7 @@ partial class MainForm : Form
 
         Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, log, 28, 50, 844, 228);
 
-        Put(this, folder, 22, 596, 104, 28); Put(this, showLog, 134, 596, 124, 28); Put(this, tips, 300, 596, 575, 28);
+        Put(this, folder, 22, 596, 104, 28); Put(this, showLog, 134, 596, 124, 28); Put(this, tips, 270, 596, 605, 28); Put(this, updateButton, 652, 594, 220, 30);
         Theme.Fit(this);
 
         string emb = Invite.Read();
@@ -130,6 +132,7 @@ partial class MainForm : Form
         stop.Click += async (s, e) => await Guard(() => StopServer(AskHandover()));
         newWorld.Click += async (s, e) => await Guard(NewWorld);
         play.Click += async (s, e) => await Guard(Play);
+        updateButton.Click += async (s, e) => await Guard(InstallUpdate);
         clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
         Heads.Changed += () => { chip.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
         server.Log += l => UI(() => AddLog(l));
@@ -149,6 +152,7 @@ partial class MainForm : Form
         Shown += async (s, e) =>
         {
             Refresh_(); clock.Start(); play.Focus();
+            WatchUpdates();
             if (Party.Any) Standby().ContinueWith(t => { }); // por si un amigo viene a por la copia
             if (cfg.hostAddress != "" && !Tunnel.IsAddress(cfg.hostAddress)) publicIp = await Task.Run(() => Router.PublicIp());
             Refresh_();
@@ -246,6 +250,8 @@ partial class MainForm : Form
         hostTab.Enabled = joinTab.Enabled = !locked;
         play.Text = playing ? "JUGANDO" : run ? "ENTRAR" : "JUGAR"; play.Enabled = !busy && !playing;
         stop.Visible = run; stop.Enabled = !busy;
+        updateButton.Visible = update != null; tips.Visible = update == null; updateButton.Enabled = !locked;
+        if (update != null) updateButton.Text = "Actualizar a la " + update.Version;
         hostPanel.Visible = host && !logPanel.Visible; joinPanel.Visible = !host && !logPanel.Visible;
         showLog.Visible = host; showLog.Text = logPanel.Visible ? "Cerrar registro" : "Ver registro";
 
@@ -324,6 +330,33 @@ partial class MainForm : Form
             else Dialog.Tell(this, "Algo no ha ido bien", m);
         }
         finally { busy = false; Refresh_(); }
+    }
+
+    // ---------- actualizaciones ----------
+
+    /// Al abrir se pregunta; si dice que no, o sale mientras juega, queda el botón de abajo.
+    async void WatchUpdates()
+    {
+        Task.Run(() => Updater.Clean(Application.ExecutablePath)).ContinueWith(t => { });
+        for (bool first = true; !IsDisposed; first = false)
+        {
+            var u = await Task.Run(() => Updater.Find(Updater.Current));
+            if (IsDisposed) return;
+            if (u != null) { update = u; Refresh_(); }
+            if (u != null && first && !busy && updateButton.Enabled
+                && Dialog.Ask(this, "Hay una versión nueva", "Ha salido la " + u.Version + " y tienes la " + Updater.Current + ". Se descarga en un momento y el launcher se vuelve a abrir solo. Tus mundos y ajustes no se tocan.", "Actualizar", "Ahora no", false))
+                await Guard(InstallUpdate);
+            await Task.Delay(TimeSpan.FromHours(3));
+        }
+    }
+
+    async Task InstallUpdate()
+    {
+        var u = update; string exe = Application.ExecutablePath;
+        Status("Descargando la versión nueva…");
+        await Task.Run(() => u.Install(exe, Progress));
+        Updater.Restart(exe);
+        closing = true; Close();
     }
 
     // ---------- jugador ----------

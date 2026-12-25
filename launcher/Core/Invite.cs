@@ -25,6 +25,13 @@ static class Invite
         }
         catch { return ""; }
     }
+    /// Pasa la dirección pegada de un .exe a otro que no la lleva.
+    public static void Carry(string from, string to)
+    {
+        byte[] b = File.ReadAllBytes(from);
+        int i = Find(b);
+        if (i >= 0) using (var s = new FileStream(to, FileMode.Append)) s.Write(b, i, b.Length - i);
+    }
     public static string Create(string address)
     {
         byte[] b = File.ReadAllBytes(Application.ExecutablePath);
