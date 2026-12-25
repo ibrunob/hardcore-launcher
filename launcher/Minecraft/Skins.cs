@@ -22,7 +22,7 @@ static class Skins
         Net.DownloadAll(new[]
         {
             new FileJob(Meta + "loader/" + g.Id + "/" + loader + "/" + installer + "/server/jar", jar, null, -1),
-            Mod("skinsrestorer", g.Id), Mod("fabric-api", g.Id)
+            Mod("skinsrestorer", g.Id, null), Mod("fabric-api", g.Id, null)
         }, "Comando /skin", progress);
 
         // El mod no debe actualizarse por su cuenta: lo hace el launcher en cada arranque.
@@ -66,7 +66,8 @@ static class Skins
         return v;
     }
 
-    static FileJob Mod(string project, string version)
+    /// La descarga de un mod de Modrinth para esa versión, en «path» o, si es null, en la carpeta de mods del servidor.
+    public static FileJob Mod(string project, string version, string path)
     {
         var ids = Compatible(version);
         string url = Modrinth + project + "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") + "&game_versions=" + Uri.EscapeDataString(Json.Write(ids));
@@ -75,7 +76,7 @@ static class Skins
         object v = found.OrderBy(x => ids.FindIndex(id => x.Arr("game_versions").Contains(id))).ThenBy(x => x.Str("version_type") == "release" ? 0 : 1).FirstOrDefault();
         if (v == null) throw new UserError("El mod " + project + " todavía no está para Minecraft " + version + ".");
         object f = v.Arr("files").OrderBy(x => x.Str("primary") == "True" ? 0 : 1).First();
-        return new FileJob(f.Str("url"), Path.Combine(Paths.InServer("mods"), project + ".jar"), f.Str("hashes", "sha1"), long.Parse(f.Str("size")));
+        return new FileJob(f.Str("url"), path ?? Path.Combine(Paths.InServer("mods"), project + ".jar"), f.Str("hashes", "sha1"), long.Parse(f.Str("size")));
     }
 
     /// 26.4.2 → 26.4.2, 26.4.1, 26.4: los mods de una versión suelen valer para sus parches.

@@ -19,6 +19,7 @@ class Config
     public string party = "", partyAddress = ""; // la última partida ajena y la dirección con la que se entró
     public string version = "";   // Minecraft para alojar; vacío es siempre la última
     public bool eula;
+    public bool sodium = true;     // abrir el juego con Sodium
     public bool autoReset = true;  // empezar otro mundo cuando muere alguien
 
     static string FilePath { get { return Path.Combine(Paths.Dir(), "config.json"); } }

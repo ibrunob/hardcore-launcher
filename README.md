@@ -21,7 +21,8 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 - **No hace falta tocar el router.** Los launchers se buscan solos entre ellos.
 - **Si quien aloja se cae, la partida sigue.** Los amigos guardan una copia del mundo y otro puede continuar.
 - **Se actualiza solo.** Si hay una versión nueva, el launcher te avisa con un botón para actualizar.
-- **Sin trampas.** No se pueden usar paquetes de texturas (resource packs), ni añadir mods, así nadie puede usar uno de rayos X.
+- **Con Sodium.** El juego lleva ya puesto este mod de rendimiento, en todas las versiones. Si en algún PC no funciona, se abre sin él. Se puede apagar abajo, en **«Usar Sodium»**.
+- **Sin trampas.** No se pueden usar paquetes de texturas (resource packs), ni añadir otros mods, así nadie puede usar uno de rayos X.
 - **Elige la versión.** Podéis jugar en la última o en cualquiera desde la 1.20.5. La elige quien aloja, y todos usan la misma.
 
 ## Guía de uso
@@ -141,4 +142,4 @@ Se agradecen los avisos de fallos, las ideas y los pull requests. En [CONTRIBUTI
 
 [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo.
 
-No es un producto oficial de Minecraft ni está aprobado por Mojang o Microsoft. Minecraft, Java, Fabric, SkinsRestorer y dumbpipe se descargan de sus sitios oficiales y cada uno tiene su propia licencia.
+No es un producto oficial de Minecraft ni está aprobado por Mojang o Microsoft. Minecraft, Java, Fabric, Sodium, SkinsRestorer y dumbpipe se descargan de sus sitios oficiales y cada uno tiene su propia licencia.

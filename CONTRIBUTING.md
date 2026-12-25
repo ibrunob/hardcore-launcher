@@ -64,11 +64,18 @@ Los launchers se conectan directamente entre sí con [dumbpipe](https://github.c
 
 Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
 
+## Los mods del juego
+
+- El juego de cada uno se abre con Fabric en todas las versiones, con Sodium y, desde la 26.1, el cronómetro (`Game.Launch`).
+- Sodium se baja de Modrinth a cada PC (`Game.Sodium`). Su licencia no deja repartirlo, así que no lo incluyas en el repositorio ni en el `.exe`.
+- Los mods van en una carpeta cerrada (`Game.LockMods`), donde no se puede añadir nada. La caché de Fabric se borra antes de abrir, para que tampoco se cuele uno por ahí.
+- Si el juego se cae al poco de abrirse, se reabre sin Sodium y, si vuelve a caerse, sin ningún mod. Tras dos caídas seguidas, Sodium no se vuelve a intentar hasta que salga otra versión (`sodium-falla.txt`) o hasta que se apague y se encienda «Usar Sodium».
+
 ## Cómo funciona el cronómetro
 
 - El tiempo lo cuenta el launcher de quien aloja (`Challenge.cs`) y solo corre con alguien dentro. Cada segundo lo apunta en un marcador que el juego recibe pero no enseña.
 - El mod `speedrun` lo lee y lo dibuja. Entre aviso y aviso corre con el reloj de cada PC, corregido poco a poco para que no salte.
-- Para cargarlo, el juego se abre con Fabric y una carpeta de mods cerrada (`Game.LockMods`), donde no se puede añadir nada. Si Fabric falta o falla, se abre el juego normal, sin cronómetro.
+- Lo carga Fabric, como a Sodium (ver [Los mods del juego](#los-mods-del-juego)). Sin Fabric no hay cronómetro.
 
 ## Cómo funcionan las repeticiones
 

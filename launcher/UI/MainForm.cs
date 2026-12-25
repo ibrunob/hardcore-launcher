@@ -65,6 +65,7 @@ partial class MainForm : Form
     readonly RunList past = new RunList();
     readonly RecordLine record = new RecordLine();
     readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleLeft, Text = "En el chat:  /skin nombre   ·   /muertes" }, number = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "v" + Updater.Current };
+    readonly Toggle sodium = new Toggle("Usar Sodium");
     readonly BlockButton guide = new BlockButton("Primeros pasos", Look.Quiet);
     readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
     Updater update; // la versión nueva, si la hay
@@ -120,7 +121,7 @@ partial class MainForm : Form
         Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 510, 26); Put(pastPanel, wipe, 762, 17, 110, 28);
         Put(pastPanel, noPast, 25, 52, 600, 24); Put(pastPanel, past, 28, 50, 844, 456);
 
-        Put(this, guide, 22, 619, 110, 28); Put(this, tips, 150, 619, 400, 28); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
+        Put(this, guide, 22, 619, 110, 28); Put(this, tips, 150, 619, 280, 28); Put(this, sodium, 466, 620, 170, 26); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
         Theme.Fit(this);
         past.ItemHeight = past.Height / 12;
         foreach (var b in new[] { copyLog, folder, wipe, undo }) { b.End = true; Hug(b); }
@@ -130,6 +131,9 @@ partial class MainForm : Form
         if (emb != "" && emb != cfg.embedded) { cfg.embedded = cfg.address = emb; cfg.mode = "join"; cfg.Save(); }
         autoReset.Checked = cfg.autoReset;
         autoReset.CheckedChanged += (s, e) => { cfg.autoReset = autoReset.Checked; cfg.Save(); };
+        sodium.Checked = Game.UseSodium = cfg.sodium;
+        sodium.CheckedChanged += (s, e) => { cfg.sodium = Game.UseSodium = sodium.Checked; cfg.Save(); if (sodium.Checked) Game.RetrySodium(); };
+        tip.SetToolTip(sodium, "Un mod que puede hacer que el juego vaya más fluido. Si te da problemas, apágalo. Solo afecta a este PC");
         address.Box.Text = cfg.address; address.Box.AccessibleName = "Dirección de tu amigo";
         hostTab.Checked = cfg.mode != "join"; joinTab.Checked = !hostTab.Checked;
 
@@ -143,7 +147,7 @@ partial class MainForm : Form
         guide.Click += (s, e) => ShowGuide(false);
         tip.SetToolTip(homeTab, "Ctrl+1"); tip.SetToolTip(pastTab, "Ctrl+2"); tip.SetToolTip(logTab, "Ctrl+3"); tip.SetToolTip(help, "Abre la página del proyecto en el navegador");
         const string locked = "Se puede cambiar con el servidor parado y Minecraft cerrado.";
-        Explain(locked, chip, hostTab, joinTab, version); Explain("Se puede cambiar con Minecraft cerrado.", changeAddress, address, paste, changeName, setName);
+        Explain(locked, chip, hostTab, joinTab, version); Explain("Se puede cambiar con Minecraft cerrado.", changeAddress, address, paste, changeName, setName, sodium);
         chip.Click += async (s, e) => await Guard(AskName);
         addFriend.Click += async (s, e) => await Guard(AddFriends);
         friend.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(AddFriends); friend.Box.Focus(); };
@@ -422,6 +426,7 @@ partial class MainForm : Form
         bool shareable = Share() != "";
         SetText(inviteText, run && shut != "" ? "Ahora no pueden entrar. Para el servidor y vuelve a encenderlo." : shareable ? "" : "Primero pulsa JUGAR para encender el servidor.");
         invite.Enabled = !busy && shareable; bool link = inviteText.Text == ""; copy.Visible = link; inviteText.Visible = !link;
+        sodium.Enabled = !busy && !playing;
         version.Text = cfg.version == "" ? "Versión: la última" : "Versión: " + cfg.version; version.Enabled = !locked;
         // El mundo de un amigo no es de este PC: ni se cambia por otro ni se le tocan las reglas.
         newWorld.Enabled = !busy; newWorld.Visible = !Paths.Borrowed; newWorld.Text = ServerHost.HasWorld ? "Empezar otro mundo" : "Reglas";

@@ -49,7 +49,7 @@ class Game
     public static bool HasReplays(string id) { return Number(id) >= new Version(26, 4); }
     /// El de la vida compartida.
     public static bool HasShared(string id) { return Number(id) >= new Version(26, 1); }
-    /// El del cronómetro, que es el único que lleva el juego de cada uno.
+    /// El del cronómetro, que va en el juego de cada uno.
     public static bool HasTimer(string id) { return Number(id) >= new Version(26, 1); }
 
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
@@ -88,20 +88,41 @@ class Game
                 Path.Combine(objects, h.Substring(0, 2), h), h, long.Parse(o.Str("size")));
         }), "Sonidos y recursos", progress);
 
-        fabric = null;
-        if (!HasTimer(Id) || failed == Id) return;
+        fabric = null; sodium = null;
+        if (failed == Id) return;
         try { fabric = Fabric(progress); }
-        catch (Exception) { } // sin Fabric para esta versión, o sin poder descargarlo, se juega igual
+        catch (Exception) { return; } // sin Fabric para esta versión, o sin poder descargarlo, se juega igual
+        if (UseSodium) try { sodium = Sodium(progress); }
+        catch (Exception) { } // a una versión recién salida le falta unos días
     }
 
-    // ---------- el cronómetro ----------
+    // ---------- los mods del juego: cronómetro y Sodium ----------
 
-    /// Con qué se abre el juego para que cargue el mod del cronómetro. Null si se abre el normal.
+    /// Con qué se abre el juego para que cargue los mods. Null si se abre el normal.
     object fabric;
-    /// La versión en la que el juego no ha llegado a abrirse con el mod: hasta reiniciar el launcher va sin él.
-    static volatile string failed;
-    /// El juego se ha cerrado al arrancar por culpa del mod. Si se vuelve a abrir, irá sin él.
+    /// El interruptor de Sodium.
+    public static volatile bool UseSodium = true;
+    /// El mod que hace que vaya más fluido. Null si no se puede usar.
+    byte[] sodium;
+    /// La versión en la que el juego no ha llegado a abrirse: hasta reiniciar el launcher va sin Sodium, o sin ningún mod.
+    static volatile string noSodium, failed;
+    /// El juego se ha cerrado al arrancar por culpa de un mod. Si se vuelve a abrir, irá sin él.
     public volatile bool Fell;
+
+    byte[] Sodium(Action<string, double> progress)
+    {
+        var j = Untouched(Skins.Mod("sodium", Id, Path.Combine(Paths.Dir("versions", Id), "sodium.jar")));
+        string[] last = File.Exists(SodiumFails) ? File.ReadAllLines(SodiumFails) : new string[0];
+        if (last.Length > 1 && last[0] == j.Sha1) return null; // ya ha fallado dos veces: se espera a que saquen otro
+        Net.DownloadAll(new[] { j }, "Sodium", progress);
+        sodiumHash = j.Sha1;
+        byte[] b = File.ReadAllBytes(j.Path);
+        using (var sha = SHA1.Create()) if (BitConverter.ToString(sha.ComputeHash(b)).Replace("-", "").ToLowerInvariant() != j.Sha1) throw new IOException("Sodium no es el original.");
+        return b;
+    }
+    string sodiumHash;
+    /// Una línea por cada vez seguida que el juego no se ha abierto con ese Sodium: con algunas tarjetas gráficas no puede.
+    string SodiumFails { get { return Path.Combine(Paths.Dir("versions", Id), "sodium-falla.txt"); } }
 
     object Fabric(Action<string, double> progress)
     {
@@ -113,7 +134,7 @@ class Game
             // Del propio cargador no viene el hash en la lista, pero está al lado del archivo.
             if (sha1 == null) sha1 = Regex.Match(Net.GetCached(url + ".sha1", Path.Combine(Directory.CreateDirectory(Path.GetDirectoryName(path)).FullName, Path.GetFileName(path) + ".sha1")), "^[0-9a-f]{40}").Value;
             return Untouched(new FileJob(url, path, sha1, long.Parse(l.Str("size") ?? "-1")));
-        }).ToList(), "Cronómetro", progress);
+        }).ToList(), "Fabric", progress);
         return p;
     }
     /// «grupo:nombre:versión» → grupo\nombre\versión\nombre-versión.jar
@@ -123,29 +144,59 @@ class Game
         return Path.Combine(n[0].Replace('.', '\\'), n[1], n[2], n[1] + "-" + n[2] + ".jar");
     }
 
-    static FileStream modLock;
-    /// Con Fabric cualquiera podría meter otro mod, y los hay de rayos X. En vez de la carpeta «mods» lee esta, que solo tiene el del
-    /// cronómetro: Windows no deja añadirle nada y, mientras el launcher esté abierto, tampoco cambiar el archivo ni la carpeta.
-    static string LockMods()
+    static readonly Dictionary<string, FileStream> modLocks = new Dictionary<string, FileStream>();
+    /// Con Fabric cualquiera podría meter otro mod, y los hay de rayos X. En vez de la carpeta «mods» del juego lee esta, que solo tiene
+    /// los de aquí: Windows no deja añadirle nada y, mientras el launcher esté abierto, tampoco cambiar los archivos ni la carpeta.
+    static string LockMods(Dictionary<string, byte[]> mine)
     {
-        string dir = Paths.Dir("cronometro"), jar = Path.Combine(dir, "cronometro.jar");
-        byte[] mine;
-        using (var from = typeof(Game).Assembly.GetManifestResourceStream("speedrun.jar"))
-        using (var m = new MemoryStream()) { from.CopyTo(m); mine = m.ToArray(); }
-        if (modLock == null)
+        string dir = Paths.Dir("mods-cerrados");
+        if (!Same(dir, mine))
         {
-            Closed(dir, false);
-            foreach (string d in Directory.GetDirectories(dir)) Directory.Delete(d, true);
-            foreach (string f in Directory.GetFiles(dir)) if (f != jar) File.Delete(f);
-            if (!File.Exists(jar) || !File.ReadAllBytes(jar).SequenceEqual(mine)) File.WriteAllBytes(jar, mine);
-            modLock = new FileStream(jar, FileMode.Open, FileAccess.Read, FileShare.Read);
+            foreach (var f in modLocks.Values) f.Dispose();
+            modLocks.Clear();
+            Empty(dir);
+            foreach (var m in mine)
+            {
+                string f = Path.Combine(dir, m.Key);
+                File.WriteAllBytes(f, m.Value);
+                modLocks[m.Key] = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }
         }
         Closed(dir, true);
-        var now = new byte[modLock.Length];
-        modLock.Position = 0;
-        modLock.Read(now, 0, now.Length);
-        if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0 || Directory.GetFileSystemEntries(dir).Length != 1 || !now.SequenceEqual(mine)) throw new IOException("Hay algo más en " + dir);
+        if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0 || !Same(dir, mine)) throw new IOException("Hay algo más en " + dir);
+
+        string before = Path.Combine(Paths.Root, "cronometro"); // la carpeta de las versiones 1.4 y 1.5
+        if (Directory.Exists(before)) try { Empty(before); Directory.Delete(before); } catch (Exception) { }
+
+        // Fabric deja aquí los mods que van dentro de otros y el juego traducido, y la próxima vez se fía de lo que encuentre.
+        string cache = Path.Combine(Paths.Game, ".fabric");
+        if (Directory.Exists(cache)) Directory.Delete(cache, true);
         return dir;
+    }
+    /// Si en la carpeta están esos archivos, bloqueados y sin tocar, y nada más.
+    static bool Same(string dir, Dictionary<string, byte[]> mine)
+    {
+        if (modLocks.Count != mine.Count || Directory.GetFileSystemEntries(dir).Length != mine.Count) return false;
+        foreach (var m in mine)
+        {
+            FileStream f;
+            if (!modLocks.TryGetValue(m.Key, out f) || f.Length != m.Value.Length) return false;
+            var now = new byte[f.Length]; f.Position = 0;
+            for (int n = 0, k; n < now.Length; n += k) if ((k = f.Read(now, n, now.Length - n)) <= 0) return false;
+            if (!now.SequenceEqual(m.Value)) return false;
+        }
+        return true;
+    }
+    static void Empty(string dir)
+    {
+        Closed(dir, false);
+        foreach (string d in Directory.GetDirectories(dir)) Directory.Delete(d, true);
+        foreach (string f in Directory.GetFiles(dir)) File.Delete(f);
+    }
+    static byte[] Timer()
+    {
+        using (var from = typeof(Game).Assembly.GetManifestResourceStream("speedrun.jar"))
+        using (var m = new MemoryStream()) { from.CopyTo(m); return m.ToArray(); }
     }
     /// Prohíbe crear nada en la carpeta, o lo vuelve a permitir.
     static void Closed(string dir, bool yes)
@@ -211,7 +262,10 @@ class Game
         foreach (string d in new[] { "java", "jna", "lwjgl", "netty" }) Directory.CreateDirectory(Path.Combine(natives, d));
         WriteFirstOptions();
         string noPacks = LockPacks(), mods = null;
-        if (fabric != null && failed != Id) try { mods = LockMods(); } catch (Exception) { }
+        var use = new Dictionary<string, byte[]>(); bool fast = UseSodium && sodium != null && noSodium != Id;
+        if (HasTimer(Id)) use["cronometro.jar"] = Timer();
+        if (fast) use["sodium.jar"] = sodium;
+        if (fabric != null && failed != Id && use.Count > 0) try { mods = LockMods(use); } catch (Exception) { }
         object with = mods == null ? null : fabric;
 
         var vars = new Dictionary<string, string>
@@ -238,9 +292,28 @@ class Game
         Fell = false;
         DateTime began = DateTime.UtcNow;
         var p = new Process { StartInfo = start, EnableRaisingEvents = true };
-        if (with != null) p.Exited += (o, e) => { if (p.ExitCode != 0 && (DateTime.UtcNow - began).TotalSeconds < 90) { failed = Id; Fell = true; } };
+        if (with != null) p.Exited += (o, e) =>
+        {
+            bool soon = (DateTime.UtcNow - began).TotalSeconds < 90;
+            if (fast && !soon) File.Delete(SodiumFails);
+            if (p.ExitCode == 0 || p.ExitCode == -1 || !soon) return; // -1: lo ha cerrado el launcher
+            if (fast) { noSodium = Id; Remember(); } else failed = Id;
+            Fell = true;
+        };
         p.Start();
         return p;
+    }
+
+    /// Olvida los fallos de Sodium, para volver a intentarlo.
+    public static void RetrySodium()
+    {
+        noSodium = null;
+        foreach (string d in Directory.GetDirectories(Paths.Dir("versions"))) try { File.Delete(Path.Combine(d, "sodium-falla.txt")); } catch (IOException) { }
+    }
+    void Remember()
+    {
+        try { var l = File.Exists(SodiumFails) ? File.ReadAllLines(SodiumFails) : new string[0]; File.WriteAllLines(SodiumFails, l.Where(x => x == sodiumHash).Concat(new[] { sodiumHash })); }
+        catch (IOException) { }
     }
 
     static FileStream packLock;
