@@ -40,7 +40,8 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Archive {
     private static final Path DIR = Path.of("repeticiones");
-    private static final int FORMAT = 1, CHUNKS = 4, KEEP = 100;
+    static final int CHUNKS = 4;
+    private static final int FORMAT = 1, KEEP = 100;
     private static final ExecutorService disk = Executors.newSingleThreadExecutor(r -> new Thread(r, "hcl-replay"));
 
     /** Lo que hace falta para la lista. */
@@ -51,7 +52,13 @@ final class Archive {
             return Component.literal(plain);
         }
     }
-    record Clip(Info info, String dimension, int seaLevel, boolean flat, Vec3 pos, List<Packet<?>> setup, List<List<List<Packet<?>>>> passes) { }
+    record Clip(Info info, String dimension, int seaLevel, boolean flat, Vec3 pos, List<Packet<?>> setup, List<List<List<Packet<?>>>> passes) {
+        /** Sin el suelo de debajo, el juego se queda en «Cargando el terreno». */
+        boolean hasGround() {
+            BlockPos at = BlockPos.containing(pos);
+            return setup.stream().anyMatch(p -> p instanceof ClientboundLevelChunkWithLightPacket c && c.x() == at.getX() >> 4 && c.z() == at.getZ() >> 4);
+        }
+    }
 
     private Archive() { }
 

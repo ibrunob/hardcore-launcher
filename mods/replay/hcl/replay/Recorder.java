@@ -25,6 +25,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -105,7 +106,12 @@ public final class Recorder {
     static void dying(ServerPlayer p) { cause = p.getCombatTracker().getDeathMessage(); }
 
     static void died(ServerPlayer p) {
-        if (on && now != null) deaths.add(new Death(p, now.tick));
+        if (on && now != null) {
+            deaths.add(new Death(p, now.tick));
+            // Al segundo de morir Minecraft quita al jugador y, si no hay nadie más cerca, descarga la zona antes de que se
+            // acabe de grabar. Dos trozos de más, para que las criaturas de alrededor también sigan moviéndose.
+            p.level().getChunkSource().addTicketWithRadius(TicketType.PORTAL, p.chunkPosition(), Archive.CHUNKS + 2);
+        }
         cause = null;
     }
 

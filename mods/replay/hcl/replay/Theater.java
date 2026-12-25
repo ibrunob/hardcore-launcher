@@ -188,7 +188,8 @@ public final class Theater {
             server.execute(() -> {
                 loading.remove(p.getUUID());
                 if (p.hasDisconnected()) return;
-                String now = clip == null ? "Esa repetición no existe o no se puede ver." : refusal(p);
+                String now = clip == null ? "Esa repetición no existe o no se puede ver."
+                    : !clip.hasGround() ? "Esa muerte se grabó sin el terreno y no se puede ver." : refusal(p);
                 if (now != null) say(p, now); else new Theater(p, clip).open();
             });
         });
