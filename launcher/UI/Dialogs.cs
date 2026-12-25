@@ -58,7 +58,7 @@ class VersionDialog : Dialog
     public string Value { get { return list.SelectedIndex <= 0 ? "" : ids[list.SelectedIndex - 1]; } }
 
     /// world: la versión del mundo que hay, o null.
-    public VersionDialog(string[] ids, string now, string world) : base("¿Con qué versión queréis jugar?", "Tus amigos no tienen que elegir nada: su launcher abre la misma que tu partida. La primera vez hay que descargarla.", "Elegir", "Cancelar", 262)
+    public VersionDialog(string[] ids, string now, string world) : base("¿Con qué versión queréis jugar?", "Tus amigos usarán la misma sin tocar nada.", "Elegir", "Cancelar", 262)
     {
         this.ids = ids;
         Theme.DarkScroll(list);
@@ -83,8 +83,8 @@ class VersionDialog : Dialog
 
     static string Note(string id, string world)
     {
-        string missing = !Game.HasSkins(id) ? "En esta no hay /skin ni repeticiones de las muertes." : !Game.HasReplays(id) ? "En esta no hay repeticiones de las muertes." : "";
-        string change = world == null || world == id ? "" : Game.Number(id) < Game.Number(world) ? "Vuestro mundo es de la " + world + " y no se puede bajar de versión: habría que empezar otro." : "Vuestro mundo está en la " + world + " y habría que actualizarlo.";
+        string missing = !Game.HasSkins(id) ? "Sin /skin ni repeticiones de las muertes." : !Game.HasReplays(id) ? "Sin repeticiones de las muertes." : "";
+        string change = world == null || world == id ? "" : Game.Number(id) < Game.Number(world) ? "Habría que empezar otro mundo: el vuestro es de la " + world + "." : "Habría que actualizar vuestro mundo, que es de la " + world + ".";
         return (change + " " + missing).Trim();
     }
 }
@@ -96,7 +96,7 @@ class NameDialog : Dialog
     readonly Label error = new Label { ForeColor = Theme.RedText, Font = Theme.Small };
     public string Value { get { return field.Box.Text.Trim(); } }
 
-    public NameDialog(string name) : base("¿Cómo te llamas en la partida?", "Tus amigos necesitan este nombre para dejarte entrar. Si lo cambias, empiezas con otro personaje.", "Guardar", "Cancelar", 68)
+    public NameDialog(string name) : base("¿Cómo te llamas en la partida?", "Si lo cambias, empiezas con otro personaje.", "Guardar", "Cancelar", 68)
     {
         field.Box.MaxLength = 16; field.Box.Text = name;
         field.SetBounds(24, bottom + 12, 400, 38); error.SetBounds(22, bottom + 54, 402, 20);

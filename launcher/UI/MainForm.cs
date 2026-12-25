@@ -37,7 +37,7 @@ partial class MainForm : Form
     readonly BlockButton stop = new BlockButton("Parar servidor", Look.Plain);
 
     readonly Panel list = new Panel { AutoScroll = true };
-    readonly Label empty = new Label { ForeColor = Theme.Dim, Text = "Aún no has añadido a nadie. Escribe abajo el nombre de Minecraft de cada amigo para que pueda entrar." };
+    readonly Label empty = new Label { ForeColor = Theme.Dim, Text = "Añade a tus amigos aquí abajo." };
     readonly Field friend = new Field("Nombre de Minecraft de tu amigo");
     readonly BlockButton addFriend = new BlockButton("Añadir", Look.Plain);
     readonly Label friendError = new Label { ForeColor = Theme.RedText, Font = Theme.Small, UseMnemonic = false };
@@ -45,22 +45,22 @@ partial class MainForm : Form
     readonly BlockButton invite = new BlockButton("Crear launcher para amigos", Look.Plain), copy = new BlockButton("Copiar mi dirección", Look.Quiet), newWorld = new BlockButton("Empezar otro mundo", Look.Quiet), version = new BlockButton("", Look.Quiet);
     readonly Toggle autoReset = new Toggle("Mundo nuevo si muere alguien");
 
-    readonly Label addressText = new Label { ForeColor = Theme.Dim };
-    readonly Field address = new Field("Pega aquí la dirección que te ha pasado");
-    readonly BlockButton paste = new BlockButton("Pegar", Look.Plain), changeAddress = new BlockButton("Usar otra dirección", Look.Quiet), copyName = new BlockButton("Copiar mi nombre", Look.Plain);
-    readonly Toggle backup = new Toggle("Seguir jugando si se cae el host");
-    readonly Label backupText = new Label { ForeColor = Theme.Dim, UseMnemonic = false };
-    readonly Label tellName = new Label { ForeColor = Theme.Dim, UseMnemonic = false };
+    readonly Label given = new Label { ForeColor = Theme.Dim, Text = "Ya puesta", TextAlign = ContentAlignment.MiddleRight };
+    readonly Field address = new Field("Pégala aquí");
+    readonly BlockButton paste = new BlockButton("Pegar", Look.Plain), changeAddress = new BlockButton("Cambiar", Look.Quiet), copyName = new BlockButton("", Look.Plain);
+    readonly Toggle backup = new Toggle("") { Far = true, Font = Theme.Strong };
+    readonly ToolTip tip = new ToolTip();
     bool editAddress;
 
     readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), TabStop = false };
     readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), showLog = new BlockButton("Ver registro", Look.Quiet);
-    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat del juego:  /skin nombre  cambia tu skin,  /muertes  repite las muertes   ·   v" + Updater.Current };
+    readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "En el chat:  /skin nombre   ·   /muertes   ·   v" + Updater.Current };
     readonly BlockButton updateButton = new BlockButton("", Look.Primary) { Visible = false };
     Updater update; // la versión nueva, si la hay
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
 
     static Label Heading(string t) { return new Label { Text = t, Font = Theme.Heading }; }
+    static Label Item(string t) { return new Label { Text = t, Font = Theme.Strong, TextAlign = ContentAlignment.MiddleLeft }; }
 
     public MainForm()
     {
@@ -87,20 +87,16 @@ partial class MainForm : Form
         Put(hostPanel, friend, 28, 226, 372, 36); Put(hostPanel, addFriend, 408, 226, 120, 36);
         Put(hostPanel, friendError, 25, 265, 505, 20);
         Put(hostPanel, Heading("Invita a tus amigos"), 569, 18, 300, 26);
-        Put(hostPanel, inviteText, 569, 46, 306, 40);
-        Put(hostPanel, invite, 572, 92, 300, 38); Put(hostPanel, copy, 566, 136, 306, 28);
-        Put(hostPanel, Heading("Este mundo"), 569, 178, 300, 26);
-        Put(hostPanel, autoReset, 572, 208, 300, 26); Put(hostPanel, version, 566, 242, 150, 28); Put(hostPanel, newWorld, 726, 242, 146, 28);
+        Put(hostPanel, invite, 572, 50, 300, 38); Put(hostPanel, copy, 566, 94, 306, 28); Put(hostPanel, inviteText, 569, 98, 306, 40);
+        Put(hostPanel, Heading("Este mundo"), 569, 158, 300, 26);
+        Put(hostPanel, autoReset, 572, 190, 300, 26); Put(hostPanel, version, 566, 230, 150, 28); Put(hostPanel, newWorld, 726, 230, 146, 28);
 
-        Put(joinPanel, Heading("La partida de tu amigo"), 25, 18, 400, 26);
-        Put(joinPanel, addressText, 25, 46, 506, 40);
-        Put(joinPanel, address, 28, 92, 372, 38); Put(joinPanel, paste, 408, 92, 120, 38); Put(joinPanel, changeAddress, 22, 90, 200, 30);
-        Put(joinPanel, new Label { ForeColor = Theme.Dim, Text = "No tienes que instalar Minecraft: al pulsar JUGAR se descarga la misma versión que usa tu amigo y entras directo." }, 25, 146, 506, 44);
-        Put(joinPanel, backup, 28, 206, 400, 26); Put(joinPanel, backupText, 25, 236, 506, 44);
-        Put(joinPanel, Heading("Antes de entrar"), 569, 18, 300, 26);
-        Put(joinPanel, tellName, 569, 46, 306, 40);
-        Put(joinPanel, copyName, 572, 92, 300, 38);
-        Put(joinPanel, new Label { ForeColor = Theme.Dim, Text = "Y asegúrate de que tiene su servidor encendido." }, 569, 146, 306, 44);
+        // Tres filas: qué es a la izquierda y qué se hace a la derecha.
+        Put(joinPanel, Item("Dirección de tu amigo"), 26, 14, 300, 71);
+        Put(joinPanel, address, 372, 31, 372, 38); Put(joinPanel, paste, 752, 31, 120, 38); Put(joinPanel, given, 606, 14, 203, 71); Put(joinPanel, changeAddress, 816, 35, 62, 30);
+        Put(joinPanel, Item("Pásale tu nombre para que te añada"), 26, 86, 400, 71); Put(joinPanel, copyName, 632, 103, 240, 38);
+        Put(joinPanel, backup, 28, 158, 844, 71);
+        for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
         Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, log, 28, 50, 844, 228);
 
@@ -124,8 +120,11 @@ partial class MainForm : Form
         address.Box.Leave += (s, e) => { cfg.Save(); Refresh_(); };
         paste.Click += (s, e) => { if (Clipboard.ContainsText()) { address.Box.Text = Clipboard.GetText().Trim(); cfg.Save(); Refresh_(); } };
         changeAddress.Click += (s, e) => { editAddress = true; Refresh_(); address.Box.Focus(); address.Box.SelectAll(); };
-        copyName.Click += (s, e) => Clip(cfg.offlineName, "Nombre copiado. Pásaselo a tu amigo para que te añada.");
-        copy.Click += (s, e) => { cfg.shared = Share(); cfg.Save(); Clip(Share(), "Dirección copiada. Es para amigos que ya tienen el launcher."); };
+        copyName.Click += async (s, e) => { if (cfg.offlineName == "") await Guard(AskName); else Clip(cfg.offlineName, "Nombre copiado."); };
+        copy.Click += (s, e) => { cfg.shared = Share(); cfg.Save(); Clip(Share(), "Dirección copiada."); };
+        tip.SetToolTip(copy, "Para amigos que ya tienen el launcher");
+        tip.SetToolTip(invite, "Un .zip con la dirección de tu partida ya puesta");
+        tip.SetToolTip(backup, "Tu launcher guarda una copia del mundo, y la partida puede seguir en tu PC");
         invite.Click += async (s, e) => await Guard(MakeInvite);
         folder.Click += (s, e) => Process.Start("explorer.exe", Game.Quote(Paths.Dir()));
         showLog.Click += (s, e) => { logPanel.Visible = !logPanel.Visible; Refresh_(); if (logPanel.Visible) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); } };
@@ -135,7 +134,7 @@ partial class MainForm : Form
         play.Click += async (s, e) => await Guard(Play);
         updateButton.Click += async (s, e) => await Guard(InstallUpdate);
         clock.Tick += (s, e) => { if (WindowState != FormWindowState.Minimized) Refresh_(); };
-        Heads.Changed += () => { chip.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
+        Heads.Changed += () => { chip.Invalidate(); copyName.Invalidate(); foreach (Control r in list.Controls) r.Invalidate(); };
         server.Log += l => UI(() => AddLog(l));
         server.Died += n => UI(() => { Refresh_(); OnDeath(n); });
         server.Exited += () => UI(() => { SetThreadExecutionState(0x80000000); Refresh_(); });
@@ -201,34 +200,36 @@ partial class MainForm : Form
         if (busy)
         {
             a = doing == "" ? "Un momento…" : doing; c = Theme.Amber;
-            b = percent >= 0 ? (int)(percent * 100) + " %. La primera vez hay que descargar el juego; las siguientes es casi inmediato." : "";
+            b = percent >= 0 ? (int)(percent * 100) + " %" : "";
         }
         else if (run)
         {
             int n = server.Online.Length; c = Theme.Green;
-            if (party.Alone) { a = "Se ha cortado con tus amigos"; b = "Puede que la partida siga en otro PC. Si es así, lo que hagas ahora se perderá al volver la conexión."; c = Theme.Amber; }
+            if (party.Alone) { a = "Se ha cortado con tus amigos"; b = "Si la partida sigue en otro PC, lo que hagas ahora se perderá."; c = Theme.Amber; }
             else {
-            a = "Servidor encendido, " + (n == 0 ? "sin nadie dentro" : n == 1 ? "1 jugador dentro" : n + " jugadores dentro");
-            b = note != "" ? note : shut != "" ? shut : party.NextHost != null ? "Si este PC se cae, la partida sigue en el de " + party.NextHost + ". Última copia: " + CopyAge() + "." : "Tus amigos pueden entrar mientras este launcher siga abierto.";
+            a = "Servidor encendido";
+            b = note != "" ? note : shut != "" ? shut : party.NextHost != null ? "Si te caes, sigue " + party.NextHost + "  ·  Copia " + CopyAge() : "No cierres el launcher.";
             }
         }
         else if (party.Guest && party.Trouble != "") { a = party.Trouble; b = "No cierres Minecraft: volverás a entrar solo."; c = Theme.Amber; }
         else if (party.Guest)
         {
             a = "Jugando en el PC de " + party.HostName; c = Theme.Green;
-            b = (party.Way == "" ? "" : "Conexión " + party.Way + ", " + party.Ms + " ms. ") + (party.Copying >= 0 ? "Trayendo la copia del mundo: " + (int)(party.Copying * 100) + " %." : note != "" ? note : party.CanHost && party.LastCopy != null ? "Copia del mundo: " + CopyAge() + "." : "Deja el launcher abierto hasta que termines.");
+            string more = party.Copying >= 0 ? "Copiando el mundo, " + (int)(party.Copying * 100) + " %" : note != "" ? note : party.CanHost && party.LastCopy != null ? "Copia " + CopyAge() : "No cierres el launcher.";
+            b = (party.Way == "" ? "" : "Conexión " + party.Way + ", " + party.Ms + " ms  ·  ") + more;
         }
         else if (playing && !host && plain == null && relay == null) { a = "La partida ha terminado"; b = (note + " Cierra Minecraft para volver a entrar.").Trim(); c = Theme.Dim; }
         else if (playing && host) { a = "Servidor apagado"; b = (note + " Cierra Minecraft para poder encenderlo otra vez.").Trim(); c = Theme.Dim; }
-        else if (playing) { a = "Jugando"; b = note != "" ? note : "Deja el launcher abierto hasta que termines."; c = Theme.Green; }
+        else if (playing) { a = "Jugando"; b = note != "" ? note : "No cierres el launcher."; c = Theme.Green; }
         else
         {
             c = Theme.Dim; a = host ? "Servidor apagado" : "Listo para entrar"; b = note;
-            if (cfg.offlineName == "") { a = "Falta tu nombre"; if (b == "") b = "Pulsa JUGAR y te lo pregunto."; }
-            else if (!host && cfg.address == "") { a = "Falta la dirección de tu amigo"; if (b == "") b = "Pídesela, o pídele que te mande su launcher: ya la lleva puesta."; }
-            else if (b == "") b = host ? "Pulsa JUGAR para encenderlo y entrar." : "Pulsa JUGAR para entrar en su partida.";
+            if (cfg.offlineName == "") { a = "Falta tu nombre"; }
+            else if (!host && cfg.address == "") { a = "Falta la dirección de tu amigo"; if (b == "") b = "Pídesela, o que te mande su launcher, que ya la lleva."; }
         }
         if (state.Text != a) state.Text = a; if (detail.Text != b) detail.Text = b; lamp.BackColor = c;
+        detail.Visible = b != ""; // con una sola línea, centrada en la franja
+        state.Top = b == "" ? (strip.Height - state.Height) / 2 : strip.Height * 10 / 58; lamp.Top = state.Top + (state.Height - lamp.Height) / 2 + 1;
     }
 
     void Refresh_()
@@ -240,11 +241,11 @@ partial class MainForm : Form
         if (host)
         {
             bool world = ServerHost.HasWorld; int past = ServerHost.PastWorlds, deaths = server.TotalDeaths;
-            string sub = !world ? "El mundo se crea al pulsar JUGAR" : "Empezado " + Ago(ServerHost.WorldSince) + "  ·  Minecraft " + ServerHost.WorldVersion;
-            if (deaths > 0) sub += "  ·  " + (deaths == 1 ? "1 muerte" : deaths + " muertes") + " en total";
+            string sub = !world ? "Mundo sin estrenar" : "Empezado " + Ago(ServerHost.WorldSince) + "  ·  Minecraft " + ServerHost.WorldVersion;
+            if (deaths > 0) sub += "  ·  " + (deaths == 1 ? "1 muerte" : deaths + " muertes");
             scene.Show(Paths.WorldName + past, past, run, online, "INTENTO " + (past + 1), sub);
         }
-        else scene.Show("amigo" + cfg.address, 0, playing, playing ? new[] { me } : new string[0], "PARTIDA DE UN AMIGO", "Hardcore: una sola vida para todos");
+        else scene.Show("amigo" + cfg.address, 0, playing, playing ? new[] { me } : new string[0], "PARTIDA DE UN AMIGO", "");
 
         chip.Head = me; chip.Text = me == "" ? "Pon tu nombre" : me; chip.AccessibleName = me == "" ? "Pon tu nombre" : "Jugador " + me + ", cambiar nombre";
         chip.Enabled = !locked; chip.Invalidate();
@@ -289,19 +290,19 @@ partial class MainForm : Form
         empty.Visible = names.Count <= (me == "" ? 0 : 1);
         friend.Enabled = addFriend.Enabled = !busy;
         bool shareable = Share() != "";
-        SetText(inviteText, run && shut != "" ? "Ahora no pueden entrar desde fuera. Para el servidor y vuelve a encenderlo para reintentarlo." : shareable ? "Mándales un launcher que ya sabe llegar a tu partida. Solo tienen que pulsar JUGAR." : "Podrás invitarlos en cuanto enciendas el servidor por primera vez. Pulsa JUGAR.");
-        invite.Enabled = !busy && shareable; copy.Visible = shareable;
+        SetText(inviteText, run && shut != "" ? "Ahora no pueden entrar. Para el servidor y vuelve a encenderlo." : shareable ? "" : "Primero pulsa JUGAR para encender el servidor.");
+        invite.Enabled = !busy && shareable; bool link = inviteText.Text == ""; copy.Visible = link; inviteText.Visible = !link;
         version.Text = cfg.version == "" ? "Versión: la última" : "Versión: " + cfg.version; version.Enabled = !locked;
         newWorld.Enabled = !busy; newWorld.Visible = ServerHost.HasWorld;
 
-        bool given = !editAddress && cfg.embedded != "" && cfg.address == cfg.embedded;
-        SetText(addressText, given ? "Tu amigo te ha mandado este launcher con su dirección ya puesta. No tienes que hacer nada más." : "Escribe la dirección que te ha pasado. La encuentra en su launcher, en «Copiar mi dirección».");
-        address.Visible = paste.Visible = !given; changeAddress.Visible = given;
+        bool ready = !editAddress && cfg.embedded != "" && cfg.address == cfg.embedded;
+        address.Visible = paste.Visible = !ready; changeAddress.Visible = given.Visible = ready;
         address.Enabled = paste.Enabled = changeAddress.Enabled = !busy && !playing;
-        SetText(tellName, me == "" ? "Tu amigo tiene que añadir tu nombre a su lista. Primero ponte uno." : "Tu amigo tiene que añadirte a su lista con este nombre: " + me);
-        copyName.Enabled = me != "";
+        string name_ = me == "" ? "Poner mi nombre" : "Copiar " + me;
+        if (copyName.Text != name_) { copyName.Head = me; copyName.Text = name_; }
+        copyName.Enabled = !busy;
         backup.Enabled = !locked && Party.EnoughMemory;
-        SetText(backupText, !Party.EnoughMemory ? "Este PC tiene poca memoria para llevar la partida y jugar a la vez." : "Tu launcher guarda una copia del mundo. Si el PC de tu amigo se cae, la partida sigue en el tuyo o en el de otro.");
+        backup.Text = Party.EnoughMemory ? "Seguir jugando si se cae el host" : "Seguir jugando si se cae el host (a este PC le falta memoria)";
         Describe();
     }
     string shownNames;
@@ -346,7 +347,7 @@ partial class MainForm : Form
             if (IsDisposed) return;
             if (u != null) { update = u; Refresh_(); }
             if (u != null && first && !busy && updateButton.Enabled
-                && Dialog.Ask(this, "Hay una versión nueva", "Ha salido la " + u.Version + " y tienes la " + Updater.Current + ". Se descarga en un momento y el launcher se vuelve a abrir solo. Tus mundos y ajustes no se tocan.", "Actualizar", "Ahora no", false))
+                && Dialog.Ask(this, "Hay una versión nueva", "Pasa de la " + Updater.Current + " a la " + u.Version + ". El launcher se reabre solo y tus mundos no se tocan.", "Actualizar", "Ahora no", false))
                 await Guard(InstallUpdate);
             await Task.Delay(TimeSpan.FromHours(3));
         }
@@ -414,7 +415,7 @@ partial class MainForm : Form
 
     async Task RemoveFriend(string name)
     {
-        if (server.Online.Contains(name, StringComparer.OrdinalIgnoreCase) && !Dialog.Ask(this, "¿Quitar a " + name + "?", "Está jugando ahora mismo. Si le quitas de la lista, sale de la partida.", "Quitar", "Cancelar", true)) return;
+        if (server.Online.Contains(name, StringComparer.OrdinalIgnoreCase) && !Dialog.Ask(this, "¿Quitar a " + name + "?", "Está jugando y saldrá de la partida.", "Quitar", "Cancelar", true)) return;
         Allow = string.Join(", ", Friends().Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)));
         await WriteAllowed();
         party.Forget(name);
@@ -437,7 +438,7 @@ partial class MainForm : Form
         string zip = await Task.Run(() => Invite.Create(addr));
         cfg.shared = addr; cfg.Save();
         Process.Start("explorer.exe", "/select," + Game.Quote(zip));
-        Done("Manda a tus amigos el .zip que se acaba de abrir en la carpeta.");
+        Done("Mándales el .zip que se acaba de abrir.");
     }
 
     async void OnClosing_(object sender, FormClosingEventArgs e)
@@ -446,7 +447,7 @@ partial class MainForm : Form
         if (!server.Running)
         {
             bool cut = (party.Guest || plain != null) && client != null && !client.HasExited;
-            if (cut && e.CloseReason != CloseReason.WindowsShutDown && !Dialog.Ask(this, "¿Cerrar el launcher?", "Estás jugando a través de él: si lo cierras, se corta tu conexión con la partida.", "Cerrar", "Seguir jugando", true)) { e.Cancel = true; return; }
+            if (cut && e.CloseReason != CloseReason.WindowsShutDown && !Dialog.Ask(this, "¿Cerrar el launcher?", "Saldrás de la partida.", "Cerrar", "Seguir jugando", true)) { e.Cancel = true; return; }
             return;
         }
         if (e.CloseReason == CloseReason.WindowsShutDown) { party.Drop(); tunnel.Close(); server.Stop(); return; } // sin despedida: los amigos siguen

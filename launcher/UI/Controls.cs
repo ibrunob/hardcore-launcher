@@ -97,6 +97,7 @@ class Segment : RadioButton
 /// Interruptor con su texto al lado.
 class Toggle : CheckBox
 {
+    public bool Far; // el texto a la izquierda y el interruptor en la otra punta
     public Toggle(string text)
     {
         Text = text; Cursor = Cursors.Hand; AutoSize = false;
@@ -106,12 +107,13 @@ class Toggle : CheckBox
     {
         Graphics g = e.Graphics; int u = Theme.S(g, 2), w = Theme.S(g, 40), h = Theme.S(g, 22), y = (Height - h) / 2, k = h - u * 2;
         Theme.Fill(g, Parent.BackColor, 0, 0, Width, Height);
-        Theme.Fill(g, Checked ? Theme.Mix(Theme.Green, Color.Black, 0.35) : Theme.Line, 0, y, w, h);
-        int x = Checked ? w - k - u : u;
+        int left = Far ? Width - w : 0;
+        Theme.Fill(g, Checked ? Theme.Mix(Theme.Green, Color.Black, 0.35) : Theme.Line, left, y, w, h);
+        int x = left + (Checked ? w - k - u : u);
         Theme.Fill(g, Checked ? Theme.Text : Theme.Dim, x, y + u, k, k);
         Theme.Fill(g, Color.FromArgb(70, 0, 0, 0), x, y + u + k - u, k, u);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(w + Theme.S(g, 12), 0, Width - w - Theme.S(g, 12), Height), Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
-        if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, 1)) g.DrawRectangle(p, 0, y - 1, w, h + 1);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(Far ? 0 : w + Theme.S(g, 12), 0, Width - w - Theme.S(g, 12), Height), Enabled ? Theme.Text : Theme.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+        if (Focused && ShowFocusCues) using (var p = new Pen(Theme.Text, 1)) g.DrawRectangle(p, left == 0 ? 0 : left - 1, y - 1, w, h + 1);
     }
 }
 

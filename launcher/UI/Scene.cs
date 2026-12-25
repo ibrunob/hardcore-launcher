@@ -135,7 +135,7 @@ class Scene : Control
         int m = Theme.S(g, 28);
         Theme.DrawHeart(g, m, Theme.S(g, 19), Theme.S(g, 4));
         TextRenderer.DrawText(g, "Hardcore Launcher", Theme.Heading, new Point(m + Theme.S(g, 36), Theme.S(g, 20)), Theme.Text, TextFormatFlags.NoPadding);
-        Theme.DrawBlocks(g, title, m, Theme.S(g, 170), Theme.S(g, title.Length > 12 ? 4 : 5), Theme.Text, Color.FromArgb(30, 14, 18));
+        Theme.DrawBlocks(g, title, m, Theme.S(g, subtitle == "" ? 182 : 170), Theme.S(g, title.Length > 12 ? 4 : 5), Theme.Text, Color.FromArgb(30, 14, 18));
         TextRenderer.DrawText(g, subtitle, Theme.Body, new Rectangle(m, Theme.S(g, 217), Theme.S(g, 560), Theme.S(g, 24)), Color.FromArgb(214, 210, 208), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }
@@ -171,8 +171,8 @@ class PlayerRow : Control
             Theme.Fill(g, Theme.Green, x + 2, (Height - d) / 2 + 1, d, d);
             TextRenderer.DrawText(g, Via == "" ? "dentro" : "dentro, " + Via, Theme.Small, new Rectangle(x + d + Theme.S(g, 8), 0, Theme.S(g, 170), Height), Theme.Green, f);
         }
-        string deaths = Deaths == 0 ? "sin muertes" : Deaths == 1 ? "1 muerte" : Deaths + " muertes";
-        TextRenderer.DrawText(g, deaths, Theme.Small, new Rectangle(right - Theme.S(g, 110), 0, Theme.S(g, 110), Height), Deaths == 0 ? Theme.Dim : Theme.RedText, f | TextFormatFlags.Right);
+        string deaths = Deaths == 0 ? "" : Deaths == 1 ? "1 muerte" : Deaths + " muertes";
+        TextRenderer.DrawText(g, deaths, Theme.Small, new Rectangle(right - Theme.S(g, 110), 0, Theme.S(g, 110), Height), Theme.RedText, f | TextFormatFlags.Right);
         Theme.Fill(g, Theme.Panel, 0, Height - 1, Width, 1);
     }
 }

@@ -132,7 +132,7 @@ partial class MainForm
         var mine = before != null && cfg.backup == "yes" ? party.Store(before.id).Latest : null;
         if (mine == null) throw new UserError("La partida de tu amigo no responde.\n\nComprueba que la tiene encendida y que la dirección es la que te ha pasado.");
         string owner = before.known.Where(f => f.address == addr).Select(f => f.name).FirstOrDefault() ?? "Tu amigo";
-        if (!Dialog.Ask(this, owner + " no tiene la partida encendida", "Tienes una copia del mundo de " + Ago(Copy.Epoch.AddSeconds(mine.taken).ToLocalTime()) + " y puedes encenderla tú para los demás.\n\nCuando " + (owner == "Tu amigo" ? "tu amigo" : owner) + " quiera volver a llevarla, deja tu launcher abierto: recogerá lo que hayáis avanzado.",
+        if (!Dialog.Ask(this, owner + " no tiene la partida encendida", "Puedes encenderla tú con tu copia de " + Ago(Copy.Epoch.AddSeconds(mine.taken).ToLocalTime()) + ".\n\nDeja después tu launcher abierto, para que " + (owner == "Tu amigo" ? "tu amigo" : owner) + " recoja lo que avancéis.",
             "Encenderla aquí", "Ahora no", true)) return;
         await Standby();
         if (!party.CanHost) throw new UserError("No se ha podido preparar tu conexión.\n\nComprueba tu internet y prueba otra vez.");
@@ -174,7 +174,7 @@ partial class MainForm
 #if TEST
         if (Environment.GetEnvironmentVariable("HCL_OFFLINE") != "1")
 #endif
-        yes = Dialog.Ask(this, "¿Seguir jugando si se cae " + host + "?", "Tu launcher puede ir guardando una copia del mundo. Si el PC de " + host + " se apaga o se queda sin internet, la partida sigue en el tuyo o en el de otro amigo.\n\nPara encenderla en tu PC hay que aceptar el contrato de Minecraft (EULA):\nhttps://aka.ms/MinecraftEULA", "Sí, lo acepto", "No, gracias", false);
+        yes = Dialog.Ask(this, "¿Seguir jugando si se cae " + host + "?", "Tu launcher guarda una copia del mundo y la partida puede continuar en tu PC.\n\nHay que aceptar el contrato de Minecraft (EULA):\nhttps://aka.ms/MinecraftEULA", "Sí, lo acepto", "No, gracias", false);
         SetBackup(yes);
     }
     void SetBackup(bool on)
@@ -326,7 +326,7 @@ partial class MainForm
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             if (p.ExitCode != 0 && (DateTime.Now - started).TotalSeconds < 90)
                 Status("Minecraft se ha cerrado con un error. Mira game\\logs\\latest.log en «Abrir carpeta».");
-            else Status(server.Running ? "Has salido del juego, pero el servidor sigue encendido para tus amigos." : "");
+            else Status(server.Running ? "Has salido del juego. Tus amigos pueden seguir." : "");
             Refresh_();
         });
         if (!server.Running) { WindowState = FormWindowState.Minimized; }
@@ -339,7 +339,7 @@ partial class MainForm
 #if TEST
         cfg.eula = true;
 #endif
-        if (!cfg.eula && !Dialog.Ask(this, "Contrato de Minecraft", "Para alojar una partida hay que aceptar el contrato de usuario de Minecraft (EULA). Puedes leerlo en:\n\nhttps://aka.ms/MinecraftEULA", "Lo acepto", "Ahora no", false)) { Done("Para alojar la partida hace falta aceptar el contrato de Minecraft."); return false; }
+        if (!cfg.eula && !Dialog.Ask(this, "Contrato de Minecraft", "Para alojar hay que aceptarlo (EULA):\n\nhttps://aka.ms/MinecraftEULA", "Lo acepto", "Ahora no", false)) { Done("Para alojar la partida hace falta aceptar el contrato de Minecraft."); return false; }
         cfg.eula = true;
         if (cfg.backup == "") SetBackup(true); else cfg.Save();
         return true;
@@ -376,7 +376,7 @@ partial class MainForm
             });
             if (on != null) { await JoinPeer(on); Done("La partida la lleva ahora " + on.Name + "."); return; }
             if (best == null && info.open && said.Count == 0 &&
-                !Dialog.Ask(this, "Puede que falte lo último", "La última vez la partida se cortó o pasó a un amigo, y ahora ninguno contesta. Si alguien la siguió en su PC, pídele que abra el launcher y vuelve a pulsar JUGAR.\n\nSi enciendes tu copia, lo que avanzaran sin ti no estará.", "Encender mi copia", "Esperar", true)) { Done("Cuando tu amigo tenga el launcher abierto, vuelve a pulsar JUGAR."); return; }
+                !Dialog.Ask(this, "Puede que falte lo último", "Quizá un amigo siguió la partida en su PC, y ahora ninguno contesta. Pídeles que abran el launcher y vuelve a pulsar JUGAR.\n\nSi enciendes tu copia, lo que avanzaran sin ti no estará.", "Encender mi copia", "Esperar", true)) { Done("Cuando tu amigo tenga el launcher abierto, vuelve a pulsar JUGAR."); return; }
             if (best != null && best.epoch > info.epoch)
             {
                 string uuid = cfg.uuid, me = cfg.offlineName; var c = best;
@@ -401,7 +401,7 @@ partial class MainForm
             cfg.version = d.Value; cfg.Save();
         }
         string want = cfg.version == "" ? ids[0] : cfg.version;
-        Done("Pulsa JUGAR para jugar en la " + want + (world == null || world == want ? "." : ". Antes te preguntará qué hacer con el mundo."));
+        Done(world == null || world == want ? "" : "Al pulsar JUGAR te preguntará qué hacer con el mundo.");
     }
 
     /// La versión elegida, salvo que el mundo sea de otra: actualizarlo no tiene vuelta atrás y bajarlo no se puede, así que se pregunta.
@@ -411,12 +411,12 @@ partial class MainForm
         if (current == null || current == latest) return latest;
         if (Game.Number(latest) < Game.Number(current))
         {
-            if (Dialog.Ask(this, "Vuestro mundo es de la " + current, "Minecraft no puede abrirlo en la " + latest + ", que es más antigua. Para jugar en ella hay que empezar otro mundo.\n\nEl actual no se borra: se guarda en la carpeta «mundos_anteriores».",
+            if (Dialog.Ask(this, "Vuestro mundo es de la " + current, "La " + latest + " es más antigua y no puede abrirlo: hay que empezar otro.\n\nEl actual se guarda en «mundos_anteriores».",
                 "Empezar otro mundo", "Seguir en la " + current, true)) { await Task.Run(() => ServerHost.ArchiveWorld()); return latest; }
             cfg.version = current; cfg.Save();
             return current;
         }
-        if (!Dialog.Ask(this, cfg.version != "" ? "¿Actualizar el mundo a la " + latest + "?" : "Ha salido Minecraft " + latest, "Vuestro mundo está en la " + current + ". Si lo actualizas no se puede volver atrás, aunque antes se guarda una copia.\n\nTambién podéis seguir en la " + current + " y decidirlo otro día.",
+        if (!Dialog.Ask(this, cfg.version != "" ? "¿Actualizar el mundo a la " + latest + "?" : "Ha salido Minecraft " + latest, "Vuestro mundo está en la " + current + ". Al actualizarlo no se puede volver atrás, pero antes se guarda una copia.",
             "Actualizar el mundo", "Seguir en la " + current, true)) { if (cfg.version != "") { cfg.version = current; cfg.Save(); } return current; }
         Status("Guardando una copia del mundo…");
         await Task.Run(() => ServerHost.BackupWorld());
@@ -435,7 +435,7 @@ partial class MainForm
         {
             Status("Windows va a pedir permiso para abrir el puerto en el firewall…");
             if (!await Task.Run(() => Router.OpenFirewall(port)))
-                Dialog.Tell(this, "Windows no ha dado permiso", "Es posible que tus amigos no puedan entrar. Tú puedes jugar igualmente, y se volverá a pedir la próxima vez.");
+                Dialog.Tell(this, "Windows no ha dado permiso", "Puede que tus amigos no puedan entrar. Se volverá a pedir la próxima vez.");
         }
 #endif
         log.Clear();
@@ -504,7 +504,7 @@ partial class MainForm
     {
         string next = party.NextHost, me = cfg.offlineName;
         if (next == null || !server.Online.Any(n => !n.Equals(me, StringComparison.OrdinalIgnoreCase))) return null;
-        return Dialog.Ask(this, "¿Que sigan sin ti?", next + " tiene el mundo al día. La partida puede seguir en su PC, y tus amigos no tienen que salir del juego.", "Que sigan sin mí", "Apagarla para todos", false) ? next : null;
+        return Dialog.Ask(this, "¿Que sigan sin ti?", next + " tiene el mundo al día y la partida puede seguir en su PC.", "Que sigan sin mí", "Apagarla para todos", false) ? next : null;
     }
 
     async Task StopServer(string to = null)
@@ -549,7 +549,7 @@ partial class MainForm
 
     async Task NewWorld()
     {
-        if (!Dialog.Ask(this, "¿Empezar otro mundo?", (server.Running ? "Se para el servidor y sale todo el mundo. " : "") + "El mundo actual no se borra: se guarda en la carpeta «mundos_anteriores».", "Empezar otro", "Seguir en este", true)) return;
+        if (!Dialog.Ask(this, "¿Empezar otro mundo?", (server.Running ? "Se para el servidor y sale todo el mundo. " : "") + "El actual se guarda en «mundos_anteriores».", "Empezar otro", "Seguir en este", true)) return;
         await StopServer();
         if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
         await Task.Run(() => ServerHost.ArchiveWorld());
