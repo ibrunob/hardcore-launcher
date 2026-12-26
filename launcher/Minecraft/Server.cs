@@ -13,7 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// El servidor oficial de Minecraft, oculto y controlado por el launcher.
-class ServerHost
+partial class ServerHost
 {
     public event Action<string> Log = delegate { };
     public event Action Exited = delegate { };
@@ -26,8 +26,10 @@ class ServerHost
         public Process P; public int Port;
         public volatile bool Replay, Seen; // tiene el mod de repeticiones; ya se ha visto entera una vez
         public volatile bool Shared, Alone; // el mod de vida compartida va; hacía falta y no va
+        public volatile bool Open; // ya acepta jugadores
         public volatile bool Closing; // ha empezado a pararse
         public Challenge Challenge;
+        public volatile Action<string> Ear; // quien espera una respuesta suya
         /// La ventana lo pregunta cada segundo, también en el instante en que aún no se ha llegado a abrir.
         public bool Alive { get { try { return !P.HasExited; } catch (InvalidOperationException) { return false; } } }
     }
@@ -107,6 +109,9 @@ class ServerHost
                 if (r != null && !made)
                     if (r.played == 0 && r.players.Count == 0) runs.all = runs.all.Take(runs.all.Count - 1).ToList(); // no llegó a crearse
                     else r.over = true;
+                // Si ya hay uno hecho y sin estrenar, es ese.
+                string ready = made ? null : Prepared(game.Id, runs.next.seed);
+                if (ready != null) { Paths.WorldName = ready; Used(); }
                 // Un mundo de antes de que hubiera historial: solo se sabe hasta dónde llegaron, por los avances que tiene guardados.
                 r = made ? new Run { start = WorldStart, step = Challenge.StepOf(PlayerFiles(Paths.World, "*").Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "advancements")) }
                     : new Run { start = NewFolder(Paths.World), rules = runs.next.Clone() };
@@ -147,7 +152,7 @@ class ServerHost
         foreach (string d in dirs.Where(Directory.Exists).ToList()) Retry(() => Directory.Move(d, Path.Combine(aside, Path.GetFileName(d))));
         lock (Runs.Gate)
         {
-            foreach (string f in new[] { Paths.Runs, Paths.Deaths, PastFile, SwapFile, Path.Combine(Paths.Server, "mundo.txt") }.SelectMany(Disk.Parts).Where(File.Exists)) Retry(() => File.Move(f, Path.Combine(aside, Path.GetFileName(f))));
+            foreach (string f in new[] { Paths.Runs, Paths.Deaths, PastFile, SwapFile, NextFile, Path.Combine(Paths.Server, "mundo.txt") }.SelectMany(Disk.Parts).Where(File.Exists)) Retry(() => File.Move(f, Path.Combine(aside, Path.GetFileName(f))));
             runs = new Runs { next = runs.next }; // las reglas elegidas se quedan
         }
         SaveRuns();
@@ -183,10 +188,11 @@ class ServerHost
     }
 
     /// Mundos que quedaron sin archivar porque el launcher se cerró de golpe en pleno cambio.
-    static void ArchiveStrays()
+    void ArchiveStrays()
     {
+        string keep = Prepared(game.Id, runs.next.seed);
         foreach (string d in Directory.GetDirectories(Paths.Server))
-            if (Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$") && Path.GetFileName(d) != Paths.WorldName)
+            if (Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$") && Path.GetFileName(d) != Paths.WorldName && Path.GetFileName(d) != keep)
                 try
                 {
                     if (PlayerFiles(d, "*").Any()) Archive(d);
@@ -296,11 +302,12 @@ class ServerHost
     public string Start(Game g, int port, Session offline, string realUuid, Action<string, double> progress)
     {
         stopping = false;
+        DropSpare();
         if (!proxy.IsOpen && PortBusy(port))
             throw new UserError("El puerto " + port + " ya está en uso. ¿Hay otro servidor de Minecraft abierto?\n\nSi el launcher se cerró de golpe, termina el proceso «java.exe» desde el Administrador de tareas.");
         CloseLeftover(progress);
-        ArchiveStrays();
         game = g; player = offline; oldUuid = realUuid;
+        ArchiveStrays();
         string problem = null;
         try { fabric = Skins.Prepare(g, progress); }
         catch (Exception e) { fabric = null; problem = e.Message; }
@@ -309,6 +316,7 @@ class ServerHost
         else Log("En el chat del juego: /skin nombre para cambiar de skin" + (cur.Replay ? ", /muertes para volver a ver las muertes" : ""));
         try { proxy.Open(port); }
         catch (SocketException e) { Stop(); throw new UserError("No se pudo abrir el puerto " + port + ": " + e.Message); }
+        Watch();
         return problem;
     }
 
@@ -391,21 +399,22 @@ class ServerHost
         old.Challenge.Held = true;
         try
         {
+            Spare ahead = TakeSpare();
             Send(old, "title @a times 5 " + (old.Replay ? 45 : 160) + " 10");
             Send(old, "title @a subtitle " + Deaths.Text(old.Replay ? "Ahora, la repetición" : "Mundo nuevo en unos segundos", "white"));
             Send(old, "title @a title " + Deaths.Text("Ha muerto " + dead, "red"));
-            progress("Ha muerto " + dead + ". Creando un mundo nuevo…", -1);
+            progress("Ha muerto " + dead + (ahead != null && ahead.Boot.IsCompleted ? ". El mundo nuevo ya está listo." : ". Creando un mundo nuevo…"), -1);
             DateTime started = DateTime.UtcNow;
 
-            // El mundo nuevo se prepara a la vez, si hay memoria para dos servidores.
-            string world = "world-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            bool both = Native.FreeMemory > 2UL << 30;
+            // Si el siguiente no está ya encendido se enciende ahora, a la vez que se ve la repetición y si hay memoria para dos servidores.
+            bool both = Fits(true);
 #if TEST
             string force = Environment.GetEnvironmentVariable("HCL_BOTH");
             Log("TEST a la vez: " + both + " forzado: " + force);
             if (force != null) both = force == "1";
 #endif
-            Task<Box> boot = fabric != null && both ? Task.Run(() => Run(fabric, world)) : null;
+            string world = ahead != null ? ahead.World : (both ? Prepared(game.Id, runs.next.seed) : null) ?? NewName();
+            Task<Box> boot = ahead != null ? ahead.Boot : fabric != null && both ? Task.Run(() => Run(fabric, world)) : null;
 
             if (old.Replay)
             {
@@ -425,7 +434,8 @@ class ServerHost
                 if (fresh != null) try { fresh.P.Kill(); } catch (InvalidOperationException) { }
                 throw new UserError("Se ha parado el servidor.");
             }
-            if (fresh != null) Switch(old, fresh, world, hostName, publicAddress, progress);
+            if (fresh != null && !fresh.Alive) fresh = null;
+            if (fresh != null) Switch(old, fresh, ahead, world, hostName, publicAddress, progress);
             else Restart(old, world, hostName, publicAddress, progress);
             ok = true;
         }
@@ -438,10 +448,11 @@ class ServerHost
     }
 
     /// Pasa a los jugadores al servidor nuevo, que ya está listo, y cierra el viejo.
-    void Switch(Box old, Box fresh, string world, string hostName, string publicAddress, Action<string, double> progress)
+    void Switch(Box old, Box fresh, Spare ahead, string world, string hostName, string publicAddress, Action<string, double> progress)
     {
         progress("Entrando en el mundo nuevo…", -1);
         string oldWorld = Paths.World;
+        Wake(fresh, world, ahead);
         proxy.Release(fresh.Port);
         Transfer(old, hostName, publicAddress);
         cur = fresh;
@@ -452,7 +463,9 @@ class ServerHost
             runs.all = runs.all.Concat(new[] { fresh.Challenge.Run }).ToList();
         }
         SaveRuns();
-        try { fresh.P.PriorityClass = ProcessPriorityClass.Normal; } catch (InvalidOperationException) { }
+        Free(fresh, ProcessPriorityClass.Normal);
+        Unleash(fresh);
+        if (fresh.Alone) Log("La vida compartida no funciona en esta partida: el mod no ha cargado.");
 
         Send(old, "stop");
         if (!old.P.WaitForExit(120000)) { old.P.Kill(); old.P.WaitForExit(); }
@@ -507,8 +520,8 @@ class ServerHost
         try { return Dns.GetHostAddresses(host).Length > 0; } catch (Exception) { return false; }
     }
 
-    /// Arranca un servidor y espera a que acepte jugadores. Con newWorld se crea ese mundo sin tocar el que está en uso.
-    Box Run(string jar, string newWorld)
+    /// Arranca un servidor y espera a que acepte jugadores. Con newWorld se crea ese mundo sin tocar el que está en uso; si además es el de reserva, sin prisa.
+    Box Run(string jar, string newWorld, Spare ahead = null)
     {
         bool main = newWorld == null;
         var box = new Box { Port = Tunnel.FreePort() };
@@ -533,7 +546,7 @@ class ServerHost
         var p = box.P = new Process
         {
             EnableRaisingEvents = true,
-            StartInfo = new ProcessStartInfo(game.Java(false), "-Xms512M -Xmx" + gb + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dhcl.mundo=" + world + (run.rules.shared ? " -Dhcl.vida=compartida" : "") + " -Dlog4j.configurationFile=registro.xml -jar " + Game.Quote(jar) + " nogui")
+            StartInfo = new ProcessStartInfo(game.Java(false), (main ? "-Xms512M" : Light + " -XX:ActiveProcessorCount=" + Environment.ProcessorCount) + " -Xmx" + gb + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dhcl.mundo=" + world + (run.rules.shared ? " -Dhcl.vida=compartida" : "") + " -Dlog4j.configurationFile=registro.xml -jar " + Game.Quote(jar) + " nogui")
             {
                 WorkingDirectory = Paths.Server, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -548,7 +561,9 @@ class ServerHost
             string line = Regex.Replace(e.Data, @"\x1B\[[\d;]*m", ""); // sin colores de consola
             Match moved = Regex.Match(line, @"\]: hcl-replay traslado ([0-9a-f]+)$");
             if (moved.Success) MoveOrder = moved.Groups[1].Value;
-            var wait = saved;
+            var ear = box.Ear;
+            if (ear != null) ear(line);
+            var wait = box == cur ? saved : null; // el de reserva también guarda
             if (wait != null && Regex.IsMatch(line, @"\]: (System chat: )?Saved the game$")) wait.Set();
             if (line.EndsWith("]: Stopping server")) box.Closing = true;
             else if (box.Closing && line.EndsWith("All dimensions are saved")) Finish(box);
@@ -575,15 +590,20 @@ class ServerHost
             ready.TrySetException(new UserError("El servidor no ha podido arrancar:\n\n" + last));
             if (resetting || box != cur) return;
             proxy.Hold();
-            if (!stopping) Crashed();
+            if (!stopping) { notBefore = DateTime.UtcNow.AddSeconds(Again); Crashed(); } // por si ha sido la memoria
             Exited();
         });
         Guid real;
         if (main && player != null && Guid.TryParse(oldUuid, out real)) SwapPlayer(real.ToString(), new Guid(player.Uuid).ToString());
-        if (main) cur = box; else next = box;
-        p.Start();
-        // Que crear el mundo no le quite fluidez a la repetición ni al juego.
-        if (!main) try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { }
+        if (main) { cur = box; p.Start(); }
+        else lock (sparing)
+        {
+            if (ahead != null && ahead.Dropped) throw new UserError("Se ha parado el servidor.");
+            next = box; p.Start();
+            // Que crear el mundo no le quite fluidez a la repetición ni al juego.
+            if (ahead != null) { ahead.Box = box; Confine(p); }
+            if (ahead == null || spare != ahead) Free(box, ProcessPriorityClass.BelowNormal);
+        }
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         ready.Task.GetAwaiter().GetResult();
@@ -595,7 +615,8 @@ class ServerHost
         Log("TEST acepta conexiones");
 #endif
         box.Alone = run.rules.shared && !box.Shared;
-        if (box.Alone) Log("La vida compartida no funciona en esta partida: el mod no ha cargado.");
+        if (box.Alone && main) Log("La vida compartida no funciona en esta partida: el mod no ha cargado.");
+        box.Open = true;
         if (main) proxy.Release(box.Port);
         return box;
     }
@@ -729,15 +750,18 @@ class ServerHost
     /// Guarda el mundo y para. True si terminó por las buenas.
     public bool Stop()
     {
-        if (!Running) return true;
+        if (!Running) { DropSpare(); return true; }
         stopping = true;
-        var n = next;
+        Spare s = spare; var n = next;
+        if (s != null && s.Box == n) n = null;
+        var away = Task.Run((Action)DropSpare); // a la vez que el otro
         if (n != null) try { n.P.Kill(); } catch (Exception) { } // a medio crear, sin estrenar
         Command("stop");
         if (!cur.P.WaitForExit(120000)) return false;
         cur.Challenge.Close();
         proxy.Hold();
         RestorePlayer();
+        away.Wait();
         return true;
     }
 }

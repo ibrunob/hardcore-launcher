@@ -75,7 +75,7 @@ La primera vez que entres te preguntará si quieres guardar una copia del mundo 
 
 - Arriba a la izquierda verás el **cronómetro** del intento, el mismo para todos (desde la 26.1). Al cumplir un objetivo, como llegar al Nether, sale debajo con su tiempo. Cuando matéis al dragón se para y el reto queda **superado**.
 - El **siguiente objetivo** está en el launcher, debajo del número de intento.
-- Si alguien muere y está activado **«Mundo nuevo si muere alguien»**, a todos les aparece automáticamente un mundo nuevo, sin cerrar Minecraft.
+- Si alguien muere y está activado **«Mundo nuevo si muere alguien»**, a todos les aparece automáticamente un mundo nuevo, sin cerrar Minecraft. Se va preparando mientras jugáis, así que se entra en cuanto acaba la repetición. Si el PC de quien aloja va justo de memoria, puede tardar unos segundos más.
 - En el chat puedes escribir:
   - `/skin nombre` para cambiar tu skin (desde la 1.21.6).
   - `/muertes` para ver las muertes y las repeticiones guardadas.
@@ -106,7 +106,7 @@ En **Registro**, desactiva **Seguir en directo** para leer y filtrar los mensaje
 
 Son como vídeos de lo que pasó justo antes de morir, para verlo aunque estuvieras en la otra punta del mapa. Hacen falta **Minecraft 26.4 o posterior**.
 
-- **Al morir alguien**, si está activado «Mundo nuevo si muere alguien», la repetición se les pone sola a los que estén jugando, mientras se prepara el mundo nuevo.
+- **Al morir alguien**, si está activado «Mundo nuevo si muere alguien», la repetición se les pone sola a los que estén jugando, y al acabar pasan al mundo nuevo.
 - **Más tarde**, escribe `/muertes` en el chat y pulsa **«Ver»** en la muerte que quieras ver.
 - Para salir antes de una repetición, agáchate.
 - Solo se puede ver con la misma versión de Minecraft con la que se grabó, y cada PC guarda las muertes que ocurrieron mientras alojaba la partida.

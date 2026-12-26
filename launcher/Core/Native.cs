@@ -26,8 +26,23 @@ static class Native
 
     [StructLayout(LayoutKind.Sequential)] struct Memory { public uint Size, Load; public ulong Total, Free, TotalPage, FreePage, TotalVirtual, FreeVirtual, Extended; }
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory m);
-    /// La memoria que Windows puede dar todavía, en bytes: con mucho abierto se acaba lo que puede prometer antes que la libre, y Java se cae.
-    public static ulong FreeMemory { get { var m = new Memory(); m.Size = (uint)Marshal.SizeOf(m); return GlobalMemoryStatusEx(ref m) ? Math.Min(m.Free, m.FreePage) : ulong.MaxValue; } }
+    /// Si a Windows le queda esa memoria, en megas: «real» es la RAM libre y «promised» lo que aún puede prometer a los programas.
+    /// Con mucho abierto lo segundo se acaba antes, y entonces Java se cae; si falta RAM solo va todo más lento.
+    public static bool Room(ulong real, ulong promised)
+    {
+#if TEST
+        if (Pretend > 0) return Pretend >= real && Pretend >= promised;
+#endif
+        var m = new Memory(); m.Size = (uint)Marshal.SizeOf(m);
+        return !GlobalMemoryStatusEx(ref m) || (m.Free >> 20 >= real && m.FreePage >> 20 >= promised);
+    }
+#if TEST
+    public static ulong Pretend; // para probar qué pasa cuando falta
+#endif
+
+    [DllImport("kernel32.dll")] static extern bool K32EmptyWorkingSet(IntPtr process);
+    /// Devuelve a Windows la RAM de un programa que no está haciendo nada. Lo que le haga falta luego lo recupera solo.
+    public static void Rest(Process p) { try { K32EmptyWorkingSet(p.Handle); } catch (InvalidOperationException) { } }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string link, string file, IntPtr security);
     /// El mismo archivo con otro nombre, sin ocupar más. False si el disco no lo admite.

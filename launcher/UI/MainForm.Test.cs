@@ -56,6 +56,8 @@ partial class MainForm
         if (c[0] == "home") homeTab.Checked = true;
         if (c[0] == "space") space.PerformClick();
         if (c[0] == "no" && d != null) d.Controls.OfType<BlockButton>().First(x => x.DialogResult != DialogResult.OK).PerformClick();
+        if (c[0] == "free") Native.Pretend = ulong.Parse(c[1]); // «@free megas»: la memoria libre que parece haber; 0 es la de verdad
+        if (c[0] == "seed") { var r = server.Runs.next.Clone(); r.seed = c[1]; server.Runs.next = r; server.SaveRuns(); }
         if (c[0] == "killgame") try { client.Kill(); } catch { }
         if (c[0] == "snap") { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Refresh_(); Snap(c[1], d ?? (Form)this); }
     }

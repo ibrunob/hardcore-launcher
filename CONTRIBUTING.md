@@ -66,6 +66,14 @@ Los launchers se conectan directamente entre sí con [dumbpipe](https://github.c
 
 Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
 
+## Cómo se prepara el mundo siguiente
+
+- En cuanto hay partida, el launcher enciende un segundo servidor con el próximo mundo (`Spare.cs`), en un solo núcleo y con la prioridad más baja. Crea el terreno que se ve al entrar, se pausa y devuelve la RAM a Windows. Al morir alguien solo hay que pasar a los jugadores.
+- Se queda encendido porque lo lento es arrancar el servidor (unos 15 s), no crear el mundo (unos 2 s).
+- Solo se enciende si hay memoria de sobra, y se apaga si empieza a faltar. El mundo ya creado queda apuntado en `proximo.json` y sirve para la próxima vez.
+- Si alguien muere antes de que esté listo, se termina mientras se ve la repetición. Si no hay memoria para dos servidores, se cierra uno y se abre el otro.
+- Cambiar la semilla del próximo mundo tira el que estuviera preparado.
+
 ## Si se cae el servidor
 
 - Si algún amigo tiene la copia al día, sigue él (ver [Cómo funciona el relevo](#cómo-funciona-el-relevo)). Si no, el launcher lo vuelve a encender con el mismo mundo (`RiseAgain`), y los demás esperan sin salir del juego.
@@ -101,7 +109,7 @@ Lo que no se puede perder (la configuración, el historial, las muertes, cuál e
 
 Para probar con Minecraft de verdad:
 
-`build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor. Con `HCL_HIDDEN=1` la ventana queda fuera de la pantalla, y con `HCL_NOGAME=1` no se abre el juego. `HCL_HOME` tiene que ser una ruta corta: Windows no pasa de 260 letras.
+`build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@free 500` para fingir que falta memoria, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor. Con `HCL_HIDDEN=1` la ventana queda fuera de la pantalla, y con `HCL_NOGAME=1` no se abre el juego. `HCL_HOME` tiene que ser una ruta corta: Windows no pasa de 260 letras.
 
 ## Publicar una versión
 

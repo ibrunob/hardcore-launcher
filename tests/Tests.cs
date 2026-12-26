@@ -88,6 +88,26 @@ static class Tests
         Same("abierto un momento por otro: se espera", "world-20260103-000000", Paths.WorldName);
     }
 
+    static void T_MundoSiguiente()
+    {
+        foreach (int r in new[] { 4, 5, 14 })
+        {
+            var all = ServerHost.Strips(r).ToList();
+            var cells = all.SelectMany(c => Enumerable.Range(c[0], c[1] - c[0] + 1).Select(x => x + "," + c[2])).ToList();
+            Same("el cuadrado entero de radio " + r, (2 * r + 1) * (2 * r + 1), cells.Distinct().Count()); Same("sin repetir", cells.Count, cells.Distinct().Count());
+            Check("empieza por el centro", all[0][0] <= 0 && all[0][1] >= 0 && all[0][2] == 0); Check("tiras cortas", all.All(c => c[1] - c[0] < 4));
+        }
+        string dir = Path.Combine(Paths.Server, "world-20260105-000000"); Directory.CreateDirectory(dir);
+        Action<string> mark = world => Disk.Save(ServerHost.NextFile, Json.Write(new { world = world, version = "26.4.1", seed = "abc" }));
+        mark("world-20260105-000000"); Same("sin terminar de crear no vale", null, ServerHost.Prepared("26.4.1", "abc"));
+        File.WriteAllText(Path.Combine(dir, "level.dat"), "x"); Same("ya hecho", "world-20260105-000000", ServerHost.Prepared("26.4.1", "abc"));
+        Same("otra semilla", null, ServerHost.Prepared("26.4.1", "")); Same("otra versión", null, ServerHost.Prepared("26.5", "abc"));
+        string now = Paths.WorldName; Paths.WorldName = "world-20260105-000000"; Same("el que se está jugando no", null, ServerHost.Prepared("26.4.1", "abc")); Paths.WorldName = now;
+        mark("..\\world-20260105-000000"); Same("fuera de su carpeta no", null, ServerHost.Prepared("26.4.1", "abc"));
+        foreach (string f in Disk.Parts(ServerHost.NextFile)) File.Delete(f);
+        Same("sin apuntar", null, ServerHost.Prepared("26.4.1", "abc")); Directory.Delete(dir, true);
+    }
+
     static void T_Muertes()
     {
         string line = "[10:00:00] [Server thread/INFO]: Ana has 1 [\u2620 Muertes]"; int died = 0;
@@ -280,7 +300,7 @@ static class Tests
     {
         Faults.Shield("prueba", () => { throw new Exception("vaya"); }); Check("se apunta", File.ReadAllText(Faults.FilePath).Contains("vaya"));
         Check("un corte es normal", Faults.Expected(new AggregateException(new SocketException())) && !Faults.Expected(new NullReferenceException()));
-        Check("hay memoria", Native.FreeMemory > 0 && Native.FreeMemory < 1UL << 50);
+        Check("memoria", Native.Room(1, 1) && !Native.Room(1 << 30, 1));
         Same("tamaños", "3,4 GB", Disk.Text((long)(3.4 * (1L << 30)))); Same("pequeños", "120 MB", Disk.Text(120L << 20));
     }
 

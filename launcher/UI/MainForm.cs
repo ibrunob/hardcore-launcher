@@ -145,8 +145,8 @@ partial class MainForm : Form
 
         string emb = Invite.Read();
         if (emb != "" && emb != cfg.embedded) { cfg.embedded = cfg.address = emb; cfg.mode = "join"; cfg.Save(); }
-        autoReset.Checked = cfg.autoReset;
-        autoReset.CheckedChanged += (s, e) => { cfg.autoReset = autoReset.Checked; cfg.Save(); };
+        autoReset.Checked = server.Ahead = cfg.autoReset;
+        autoReset.CheckedChanged += (s, e) => { cfg.autoReset = server.Ahead = autoReset.Checked; cfg.Save(); };
         sodium.Checked = Game.UseSodium = cfg.sodium;
         sodium.CheckedChanged += (s, e) => { cfg.sodium = Game.UseSodium = sodium.Checked; cfg.Save(); if (sodium.Checked) Game.RetrySodium(); };
         tip.SetToolTip(sodium, "Un mod que puede hacer que el juego vaya más fluido. Si te da problemas, apágalo. Solo afecta a este PC");
