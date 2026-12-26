@@ -333,7 +333,7 @@ partial class MainForm
         if (live.id != c.id || c.epoch > live.epoch || !ServerHost.HasWorld)
             await Task.Run(() => { Progress("Preparando la copia del mundo…", -1); server.Adopt(c, party.Store(c.id).Folder(c), uuid, me); });
         await WriteAllowed();
-        log.Clear();
+        ClearLog();
         await Task.Run(() => server.Start(game, server.Door.Port, session, uuid, Progress));
         serverPort = server.Door.Port; shut = "";
         party.BeginHost();
@@ -534,7 +534,7 @@ partial class MainForm
                 Dialog.Tell(this, "Windows no ha dado permiso", "Puede que tus amigos no puedan entrar. Se volverá a pedir la próxima vez.");
         }
 #endif
-        log.Clear();
+        ClearLog();
         party.Starting(info, Math.Max(Copy.Now, info.epoch + 1));
         string noSkins;
         try { noSkins = await Task.Run(() => server.Start(game, port, session, cfg.uuid, Progress)); }

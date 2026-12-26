@@ -59,9 +59,16 @@ partial class MainForm : Form
     readonly ToolTip tip = new ToolTip();
     bool editAddress;
 
-    readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), TabStop = false };
+    readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), AccessibleName = "Mensajes del servidor" };
     readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), copyLog = new BlockButton("Copiar", Look.Quiet) { AccessibleName = "Copiar el registro" }, wipe = new BlockButton("Reiniciar todo", Look.Quiet);
     readonly Label noLog = new Label { ForeColor = Theme.Dim, Text = "Aquí sale lo que dice el servidor cuando alojas la partida." }, noPast = new Label { ForeColor = Theme.Dim, Text = "Todavía no hay intentos. Aparecerán aquí en cuanto juguéis." };
+    readonly Field findPast = new Field("Buscar intento, jugador, objetivo o causa…"), findLog = new Field("Filtrar mensajes del servidor…");
+    readonly Label summary = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight };
+    readonly BlockButton copyRun = new BlockButton("Copiar intento", Look.Quiet);
+    readonly Toggle follow = new Toggle("Seguir en directo") { Checked = true };
+    readonly System.Collections.Generic.Queue<string> messages = new System.Collections.Generic.Queue<string>();
+    int messageLength;
+    string[] pausedMessages;
     readonly RunList past = new RunList();
     readonly RecordLine record = new RecordLine();
     readonly Label tips = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleLeft, Text = "En el chat:  /skin nombre   ·   /muertes" }, number = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight, Text = "v" + Updater.Current };
@@ -117,13 +124,16 @@ partial class MainForm : Form
         for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
         Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, copyLog, 692, 17, 60, 28); Put(logPanel, folder, 768, 17, 104, 28);
-        Put(logPanel, noLog, 25, 52, 600, 24); Put(logPanel, log, 28, 50, 844, 453);
+        Put(logPanel, findLog, 28, 54, 554, 34); Put(logPanel, follow, 684, 58, 188, 26);
+        Put(logPanel, noLog, 28, 104, 600, 24); Put(logPanel, log, 28, 100, 844, 403);
         Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 510, 26); Put(pastPanel, wipe, 762, 17, 110, 28);
-        Put(pastPanel, noPast, 25, 52, 600, 24); Put(pastPanel, past, 28, 50, 844, 456);
+        Put(pastPanel, findPast, 28, 54, 356, 34); Put(pastPanel, summary, 390, 54, 336, 34);
+        Put(pastPanel, copyRun, 742, 54, 130, 34);
+        Put(pastPanel, noPast, 28, 104, 600, 24); Put(pastPanel, past, 28, 100, 844, 406);
 
         Put(this, guide, 22, 619, 110, 28); Put(this, tips, 150, 619, 280, 28); Put(this, sodium, 466, 620, 170, 26); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
         Theme.Fit(this);
-        past.ItemHeight = past.Height / 12;
+        past.ItemHeight = past.Height / 11;
         foreach (var b in new[] { copyLog, folder, wipe, undo }) { b.End = true; Hug(b); }
         log.Height -= log.Height % log.Font.Height; // sin media línea al final
 
@@ -141,7 +151,7 @@ partial class MainForm : Form
         foreach (var t in new[] { homeTab, pastTab, logTab }) t.CheckedChanged += (s, e) =>
         {
             if (!((Segment)s).Checked) return;
-            Refresh_(); if (logTab.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
+            Refresh_(); if (logTab.Checked && follow.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
         };
         help.Click += (s, e) => OpenHelp();
         guide.Click += (s, e) => ShowGuide(false);
@@ -166,6 +176,16 @@ partial class MainForm : Form
         tip.SetToolTip(backup, "Tu launcher guarda una copia del mundo, y la partida puede seguir en tu PC");
         invite.Click += async (s, e) => await Guard(MakeInvite);
         folder.Click += (s, e) => Process.Start("explorer.exe", Game.Quote(Paths.Dir()));
+        findPast.Box.TextChanged += (s, e) => { Refresh_(); if (past.Items.Count > 0) past.TopIndex = 0; };
+        past.SelectedIndexChanged += (s, e) => copyRun.Enabled = past.Details != "";
+        copyRun.Click += (s, e) => CopyAttempt();
+        findLog.Box.TextChanged += (s, e) => RenderLog();
+        follow.CheckedChanged += (s, e) =>
+        {
+            pausedMessages = follow.Checked ? null : messages.ToArray();
+            if (follow.Checked) RenderLog();
+        };
+        tip.SetToolTip(copyLog, "Copia solo los mensajes visibles");
         copyLog.Click += (s, e) => Clip(log.Text, "Registro copiado.");
         undo.Click += async (s, e) => await Guard(undoWork);
         wipe.Click += async (s, e) => await Guard(WipeAll);
@@ -210,7 +230,11 @@ partial class MainForm : Form
     /// Teclas de toda la ventana.
     protected override bool ProcessCmdKey(ref Message m, Keys k)
     {
-        if (k == Keys.F1) OpenHelp();
+        var search = pastTab.Checked ? findPast.Box : logTab.Checked ? findLog.Box : null;
+        if (search != null && k == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); }
+        else if (search != null && k == Keys.Escape && search.TextLength > 0) search.Clear();
+        else if (past.Focused && k == (Keys.Control | Keys.C)) CopyAttempt();
+        else if (k == Keys.F1) OpenHelp();
         else if (k == (Keys.Control | Keys.D1) || k == (Keys.Control | Keys.NumPad1) || (k == Keys.Escape && !homeTab.Checked)) homeTab.Checked = true;
         else if (k == (Keys.Control | Keys.D2) || k == (Keys.Control | Keys.NumPad2)) pastTab.Checked = true;
         else if (k == (Keys.Control | Keys.D3) || k == (Keys.Control | Keys.NumPad3)) logTab.Checked = true;
@@ -383,9 +407,18 @@ partial class MainForm : Form
         updateButton.Visible = update != null; number.Visible = update == null; updateButton.Enabled = !locked;
         if (update != null) updateButton.Text = "Actualizar a la " + update.Version;
         var runs = History(host);
-        if (runs != null && pastTab.Checked) past.Fill(runs, host ? ServerHost.PastWorlds : 0);
+        if (pastTab.Checked)
+        {
+            if (runs != null) past.Fill(runs, host ? ServerHost.PastWorlds : 0, findPast.Box.Text.Trim());
+            past.Visible = runs != null && past.Items.Count > 0;
+            noPast.Visible = runs == null || past.Items.Count == 0;
+            noPast.Text = runs == null ? "Todavía no hay intentos. Aparecerán aquí en cuanto juguéis." : "Ningún intento coincide con la búsqueda.";
+            copyRun.Enabled = runs != null && past.Details != "";
+            summary.Text = runs == null ? "" : findPast.Box.Text.Trim() != "" ? "Resultados: " + past.Items.Count :
+                "Intentos: " + runs.all.Count + "   ·   Victorias: " + runs.all.Count(r => r.won) + "   ·   " + Runs.Span(runs.all.Sum(r => r.played));
+        }
         record.Show(runs != null && runs.all.Count > 1 ? runs.Best() : null);
-        past.Visible = runs != null; noPast.Visible = runs == null; log.Visible = copyLog.Visible = log.TextLength > 0; noLog.Visible = log.TextLength == 0;
+        UpdateLogVisibility();
         bool home = homeTab.Checked, mine = runs != null && host && !Paths.Borrowed;
         wipe.Visible = mine; wipe.Enabled = !busy; record.Width = (mine ? wipe.Left - strip.Height * 22 / 58 : past.Right) - record.Left;
         strip.Top = home ? scene.Bottom : nav.Bottom; scene.Visible = home;
@@ -446,14 +479,46 @@ partial class MainForm : Form
     void Hint(string t, bool wrong) { friendHint.ForeColor = wrong ? Theme.RedText : Theme.Dim; SetText(friendHint, t); }
     static void SetText(Label l, string t) { if (l.Text != t) l.Text = t; }
 
+    void CopyAttempt()
+    {
+        if (past.Details != "") Clip(past.Details, "Intento copiado.");
+    }
+
+    void ClearLog()
+    {
+        messages.Clear(); messageLength = 0; log.Clear(); findLog.Box.Clear(); follow.Checked = true;
+    }
+
+    void RenderLog()
+    {
+        string query = findLog.Box.Text.Trim();
+        var source = pausedMessages == null ? messages.AsEnumerable() : pausedMessages;
+        log.Text = string.Concat(source.Where(m => query == "" || RunList.Matches(m, query)));
+        if (follow.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
+        UpdateLogVisibility();
+    }
+
+    void UpdateLogVisibility()
+    {
+        log.Visible = copyLog.Visible = log.TextLength > 0;
+        noLog.Visible = log.TextLength == 0;
+        noLog.Text = pausedMessages != null && pausedMessages.Length == 0 ? "Registro en pausa. Activa «Seguir en directo» para ver los mensajes nuevos." :
+            messages.Count == 0 ? "Aquí sale lo que dice el servidor cuando alojas la partida." : "Ningún mensaje coincide con la búsqueda.";
+    }
+
     void AddLog(string line)
     {
 #if TEST
         File.AppendAllText(Path.Combine(Paths.Dir(), "launcher.log"), DateTime.Now.ToString("HH:mm:ss ") + line + "\n");
 #endif
         line = Regex.Replace(line, @"^\[[\d:]+\] \[[^\]]*\]: ", "");
-        if (log.TextLength > 60000) log.Text = log.Text.Substring(30000);
-        log.AppendText(line + "\r\n");
+        line += "\r\n";
+        messages.Enqueue(line); messageLength += line.Length;
+        bool trim = messageLength > 60000;
+        if (trim) while (messageLength > 45000 && messages.Count > 1) messageLength -= messages.Dequeue().Length;
+        if (!follow.Checked) return;
+        if (trim) RenderLog();
+        else if (findLog.Box.TextLength == 0 || RunList.Matches(line, findLog.Box.Text.Trim())) log.AppendText(line);
     }
 
     async Task Guard(Func<Task> work)

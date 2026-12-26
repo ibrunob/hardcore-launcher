@@ -12,7 +12,7 @@ class RunList : ListBox
     /// Hasta dónde se llegó, dicho en corto; va a la par que Runs.Steps.
     static readonly string[] Reached = { "Sin hierro", "Hierro", "Nether", "Fortaleza", "Varas de blaze", "Portal del End", "End", "Superado" };
     public static string Goal(Run r) { return Reached[r.won ? Reached.Length - 1 : Math.Min(r.step, Reached.Length - 2)]; }
-    public static long Time(Run r) { return r.won && r.wonAt > 0 ? r.wonAt : r.played; }
+    public static long Time(Run r) { return r.won && r.WonMs() > 0 ? r.wonAt : r.played; }
 
     /// Lo que se ve de un intento. El original va cambiando mientras se juega.
     class Row
@@ -25,6 +25,8 @@ class RunList : ListBox
 
     readonly ToolTip tip = new ToolTip { AutoPopDelay = 20000 };
     int hover = -1;
+    public string Details { get { var row = SelectedItem as Row; return row == null || row.N == 0 ? "" : row.Full.Replace("\n", Environment.NewLine); } }
+    protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
 
     public RunList()
     {
@@ -33,30 +35,43 @@ class RunList : ListBox
     }
 
     /// earlier: los intentos que hubo, por si no hay ninguno apuntado.
-    public void Fill(Runs runs, int earlier)
+    public void Fill(Runs runs, int earlier, string query)
     {
         Run best = runs.Best(), now = runs.Now();
         var rows = Enumerable.Reverse(runs.all).Select(r => Describe(r, r == best && runs.all.Count > 1, r == now)).ToList();
         int lost = runs.all.Count == 0 ? earlier : runs.all[0].n - 1;
         if (lost > 0) rows.Add(new Row { Full = lost == 1 ? "1 intento anterior sin datos" : lost + " intentos anteriores sin datos" });
 
-        if (rows.Count == Items.Count)
+        if (query != "") rows.RemoveAll(row => !Matches(row.Full, query));
+        if (rows.Count == Items.Count && rows.Select((row, i) => row.N == ((Row)Items[i]).N).All(same => same))
         {
             for (int i = 0; i < rows.Count; i++) if (((Row)Items[i]).Key != rows[i].Key) { bool on = SelectedIndex == i; Items[i] = rows[i]; if (on) SelectedIndex = i; }
             return;
         }
+        var selected = SelectedItem as Row;
         int top = TopIndex;
-        BeginUpdate(); Items.Clear(); Items.AddRange(rows.ToArray()); if (rows.Count > 0) TopIndex = Math.Max(0, Math.Min(top, rows.Count - 1)); EndUpdate();
+        hover = -1; tip.SetToolTip(this, "");
+        BeginUpdate(); Items.Clear(); Items.AddRange(rows.ToArray());
+        if (selected != null) SelectedIndex = rows.FindIndex(row => row.N == selected.N);
+        if (rows.Count > 0) TopIndex = Math.Max(0, Math.Min(top, rows.Count - 1)); EndUpdate();
+    }
+
+    static readonly CompareInfo Spanish = CultureInfo.GetCultureInfo("es-ES").CompareInfo;
+    public static bool Matches(string text, string query)
+    {
+        return Spanish.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
     }
 
     static Row Describe(Run r, bool best, bool now)
     {
         var deaths = r.deaths; var last = deaths.LastOrDefault();
-        var w = new Row { N = r.n, Step = r.step, Won = r.won, Over = r.over, Best = best, Now = now, Goal = Goal(r), Time = Runs.Span(Time(r)) };
+        var w = new Row { N = r.n, Step = r.step, Won = r.won, Over = r.over, Best = best, Now = now, Goal = Goal(r), Time = Runs.Clock(Time(r)) + (r.won ? "." + r.wonMs.ToString("000") : "") };
         if (last != null) { w.Who = last.name; w.Cause = last.cause == "" ? "ha muerto" : last.cause; w.More = deaths.Count - 1; }
         var l = new List<string> { "Intento " + r.n + (now ? ", el actual" : "") + (best ? ", récord" : ""), w.Goal + "  ·  " + w.Time };
-        if (r.start > 0) l[0] += "  ·  " + Copy.Epoch.AddSeconds(r.start).ToLocalTime().ToString("d 'de' MMMM", CultureInfo.GetCultureInfo("es-ES"));
-        l.AddRange(deaths.Skip(deaths.Count - 10).Select(d => Runs.Clock(d.at) + "  " + d.name + " " + (d.cause == "" ? "ha muerto" : d.cause)));
+        if (r.start > 0) l[0] += "  ·  " + Copy.Epoch.AddSeconds(r.start).ToLocalTime().ToString("d 'de' MMMM 'de' yyyy", CultureInfo.GetCultureInfo("es-ES"));
+        if (r.players.Count > 0) l.Add("Equipo: " + string.Join(", ", r.players));
+        if (r.over && !r.won && last == null) l.Add("Abandonado");
+        l.AddRange(deaths.Select(d => Runs.Clock(d.at) + "  " + d.name + " " + (d.cause == "" ? "ha muerto" : d.cause)));
         var how = new List<string>();
         if (r.version != "") how.Add("Minecraft " + r.version);
         if (r.rules.lives > 1) how.Add(r.rules.lives + " vidas");
@@ -84,7 +99,7 @@ class RunList : ListBox
         // Se pinta aparte y se copia de una vez, para que no parpadee.
         using (var b = BufferedGraphicsManager.Current.Allocate(e.Graphics, e.Bounds))
         {
-            Draw(b.Graphics, (Row)Items[e.Index], e.Bounds, Focused && ShowFocusCues && (e.State & DrawItemState.Selected) != 0);
+            Draw(b.Graphics, (Row)Items[e.Index], e.Bounds, (e.State & DrawItemState.Selected) != 0, Focused && ShowFocusCues && (e.State & DrawItemState.Selected) != 0);
             b.Render();
         }
     }
@@ -93,10 +108,10 @@ class RunList : ListBox
     static void Write(Graphics g, string t, Font f, Color c, int x, Rectangle r, int w) { if (w > 0) TextRenderer.DrawText(g, t, f, new Rectangle(x, r.Y, w, r.Height), c, Line | TextFormatFlags.EndEllipsis); }
     static int Wide(Graphics g, string t, Font f) { return TextRenderer.MeasureText(g, t, f, Size.Empty, Line).Width; }
 
-    static void Draw(Graphics g, Row w, Rectangle r, bool focus)
+    static void Draw(Graphics g, Row w, Rectangle r, bool selected, bool focus)
     {
         Func<double, int> s = v => Theme.S(g, v);
-        Theme.Fill(g, w.Best ? Theme.Panel : Theme.Back, r.X, r.Y, r.Width, r.Height);
+        Theme.Fill(g, selected ? Theme.Line : w.Best ? Theme.Panel : Theme.Back, r.X, r.Y, r.Width, r.Height);
         Theme.Fill(g, Theme.Panel, r.X, r.Bottom - 1, r.Width, 1);
         int right = r.Right - s(10);
         if (w.N == 0) Write(g, w.Full, Theme.Small, Theme.Dim, r.X + s(8), r, r.Width);
@@ -142,7 +157,7 @@ class RecordLine : Control
     public RecordLine() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); BackColor = Theme.Back; Font = Theme.Small; TabStop = false; }
     public void Show(Run best)
     {
-        string t = best == null ? "" : "Récord: intento " + best.n + "  ·  " + RunList.Goal(best) + "  ·  " + Runs.Span(RunList.Time(best));
+        string t = best == null ? "" : "Récord: intento " + best.n + "  ·  " + RunList.Goal(best) + "  ·  " + Runs.Clock(RunList.Time(best)) + (best.won ? "." + best.wonMs.ToString("000") : "");
         if (t != Text) { Text = t; Invalidate(); }
     }
     protected override void OnPaint(PaintEventArgs e)

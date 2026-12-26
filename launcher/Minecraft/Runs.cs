@@ -62,7 +62,7 @@ class Runs
 
     public Run Now() { var r = all.LastOrDefault(); return r == null || r.over ? null : r; }
     /// El mejor: ganado antes que perdido, luego el que más lejos llegó y, a igualdad, el más rápido si se ganó o el más largo si no.
-    public Run Best() { return all.Where(r => r.step > 0 || r.played > 0).OrderByDescending(r => r.won).ThenByDescending(r => r.step).ThenBy(r => r.won ? r.wonAt : -r.played).FirstOrDefault(); }
+    public Run Best() { return all.Where(r => r.won || r.step > 0 || r.Ms() > 0).OrderByDescending(r => r.won).ThenByDescending(r => r.step).ThenBy(r => r.won ? r.WonMs() : -r.Ms()).FirstOrDefault(); }
 
     /// «2:14:05», o «14:05» si no llega a la hora.
     public static string Clock(long s) { return s >= 3600 ? s / 3600 + ":" + (s / 60 % 60).ToString("00") + ":" + (s % 60).ToString("00") : s / 60 + ":" + (s % 60).ToString("00"); }

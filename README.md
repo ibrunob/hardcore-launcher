@@ -89,7 +89,11 @@ Arriba están **Partida**, **Historial**, **Registro** (lo que va diciendo el se
 | --- | --- |
 | `F1` | Ayuda |
 | `Ctrl+1`, `Ctrl+2`, `Ctrl+3` | Partida, Historial y Registro |
-| `Esc` | Volver a Partida |
+| `Ctrl+F` | Buscar en Historial o filtrar el Registro, sin distinguir mayúsculas ni tildes |
+| `Ctrl+C` | Copiar el intento seleccionado en el Historial |
+| `Esc` | Limpiar la búsqueda o volver a Partida |
+
+En **Registro**, desactiva **Seguir en directo** para leer y filtrar los mensajes sin que se muevan. Al reactivarlo verás los mensajes recientes que llegaron durante la pausa. **Copiar** incluye solo los mensajes que pasan el filtro.
 
 ## Si algo falla
 
