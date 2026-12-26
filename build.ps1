@@ -1,6 +1,6 @@
 # Compila el launcher con el compilador de C# que ya trae Windows.
 # Uso: powershell -ExecutionPolicy Bypass -File build.ps1
-param([string]$Out = "$PSScriptRoot\dist\Hardcore Launcher.exe", [string]$Define = "")
+param([string]$Out = "$PSScriptRoot\dist\Hardcore Launcher.exe", [string]$Define = "", [switch]$Tests)
 $ErrorActionPreference = 'Stop'
 
 # Icono: el corazon de 7x7 dibujado a 256 px
@@ -25,6 +25,7 @@ $opts = '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:6
     '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', "/resource:$PSScriptRoot\mods\tabheads.jar,tabheads.jar", "/resource:$PSScriptRoot\mods\replay.jar,replay.jar", "/resource:$PSScriptRoot\mods\sharedlife.jar,sharedlife.jar", "/resource:$PSScriptRoot\mods\speedrun.jar,speedrun.jar"
 if ($Define) { $opts += "/define:$Define" }
 $src = Get-ChildItem -Recurse "$PSScriptRoot\launcher" -Filter *.cs | ForEach-Object FullName
+if ($Tests) { $opts = @($opts | Where-Object { $_ -ne '/target:winexe' }) + '/target:exe' + '/main:Tests'; $src += "$PSScriptRoot\tests\Tests.cs" }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" $opts $src
 if ($LASTEXITCODE) { throw 'No ha compilado' }

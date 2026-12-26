@@ -14,6 +14,7 @@ Abre un [issue](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File build.ps1
+   powershell -ExecutionPolicy Bypass -File test.ps1
    ```
 
    No hay que instalar nada: usa el compilador de C# que trae Windows. Para tocar los mods hace falta un JDK 25 o posterior y ejecutar `mods\build-mods.ps1`. Los `.jar` recompilados van en el mismo commit que su código.
@@ -40,6 +41,7 @@ Para probar sin tocar tus mundos, mira [Pruebas](#pruebas).
 | `launcher/Network` | Conexión directa, router y las dos puertas por las que pasa el juego |
 | `launcher/Party` | La partida entre varios PC: copias del mundo y relevo de host |
 | `launcher/UI` | La ventana |
+| `tests` | Las pruebas |
 | `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor, y el cronómetro (`speedrun`), que va en el juego de cada uno |
 
 Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede estropear.
@@ -64,6 +66,16 @@ Los launchers se conectan directamente entre sí con [dumbpipe](https://github.c
 
 Se puede perder lo jugado desde la última copia, como mucho alrededor de un minuto.
 
+## Si se cae el servidor
+
+- Si algún amigo tiene la copia al día, sigue él (ver [Cómo funciona el relevo](#cómo-funciona-el-relevo)). Si no, el launcher lo vuelve a encender con el mismo mundo (`RiseAgain`), y los demás esperan sin salir del juego.
+- A la tercera caída en 15 minutos se deja apagado: algo va mal de verdad.
+- Los fallos inesperados del launcher se apuntan en `fallos.log` y no cierran la partida (`Faults`).
+
+## Cómo se guardan los datos
+
+Lo que no se puede perder (la configuración, el historial, las muertes, cuál es el mundo actual) se guarda con `Disk.Save`: el archivo se escribe entero o no se toca, y al lado queda el anterior (`.anterior`) por si el nuevo no se puede leer. No uses `File.WriteAllText` para eso.
+
 ## Los mods del juego
 
 - El juego de cada uno se abre con Fabric en todas las versiones, con Sodium y, desde la 26.1, el cronómetro (`Game.Launch`).
@@ -85,7 +97,11 @@ Se puede perder lo jugado desde la última copia, como mucho alrededor de un min
 
 ## Pruebas
 
-`build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor.
+`test.ps1` pasa en unos segundos las de `tests/Tests.cs`, sin Minecraft ni internet. GitHub también las pasa en cada pull request, y `release.ps1` no publica si falla alguna. Si arreglas un fallo, añade una que lo pille.
+
+Para probar con Minecraft de verdad:
+
+`build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor. Con `HCL_HIDDEN=1` la ventana queda fuera de la pantalla, y con `HCL_NOGAME=1` no se abre el juego. `HCL_HOME` tiene que ser una ruta corta: Windows no pasa de 260 letras.
 
 ## Publicar una versión
 

@@ -6,6 +6,9 @@ $ErrorActionPreference = 'Stop'
 $repo = 'ibrunob/hardcore-launcher'
 Set-Location $PSScriptRoot
 if (git status --porcelain) { throw 'Hay cambios sin guardar en git.' }
+# Lo que se publica llega solo a todos los jugadores: si falla una prueba, no sale.
+& "$PSScriptRoot\test.ps1"
+if ($LASTEXITCODE) { throw 'Hay pruebas que fallan.' }
 $exe = Join-Path $env:TEMP 'HardcoreLauncher\Hardcore Launcher.exe'
 & "$PSScriptRoot\build.ps1" -Out $exe
 # La etiqueta sale del propio .exe: si no coincidieran, los launchers ofrecerían la misma versión una y otra vez.
