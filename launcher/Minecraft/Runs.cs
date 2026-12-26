@@ -71,26 +71,12 @@ class Runs
 
     public static Runs Load(string file)
     {
-        try { return Clean(Json.Convert<Runs>(Json.Parse(File.ReadAllText(file)))); }
-        catch (Exception) { return new Runs(); }
+        return Disk.Load(file, t => { var r = Json.Convert<Runs>(Json.Parse(t)); return r == null ? null : Clean(r); }) ?? new Runs();
     }
+    /// Si no se puede no pasa nada: mientras se juega se vuelve a guardar enseguida.
     public void Save(string file)
     {
-        string tmp = file + ".tmp";
-        lock (Gate)
-            for (int i = 0; ; i++)
-                try
-                {
-                    File.WriteAllText(tmp, Json.Write(this));
-                    if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
-                    return;
-                }
-                catch (Exception e)
-                {
-                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                    if (i == 5) return; // el antivirus; mientras se juega se vuelve a guardar enseguida
-                    Thread.Sleep(50);
-                }
+        lock (Gate) Disk.Save(file, Json.Write(this));
     }
     /// Una copia suelta, que no cambia mientras se sigue jugando.
     public Runs Clone() { lock (Gate) return Clean(Json.Convert<Runs>(Json.Parse(Json.Write(this)))); }

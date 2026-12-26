@@ -18,6 +18,7 @@ partial class MainForm
             string what = Environment.GetEnvironmentVariable("HCL_VIEW") ?? "";
             if (what == "name") { new NameDialog("") { StartPosition = FormStartPosition.CenterScreen }.Show(); await Task.Delay(400); Snap(shot, Application.OpenForms[1]); closing = true; Environment.Exit(0); }
             if (what == "busy") { busy = true; Progress("Descargando Minecraft 26.4.1…", 0.43); }
+            if (what == "past") pastTab.Checked = true;
             if (what == "log") { logTab.Checked = true; AddLog("Prueba joined the game"); AddLog("Prueba was slain by Zombie"); }
             if (what == "ask") { UI(() => Dialog.Ask(this, "¿Empezar otro mundo?", "El mundo actual no se borra: se guarda en la carpeta «mundos_anteriores».", "Empezar otro", "Seguir en este", true)); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
             if (what == "tell") { UI(() => Dialog.Tell(this, "El servidor de tu amigo no responde.", "Comprueba que lo tiene encendido y que la dirección es la que te ha pasado.")); await Task.Delay(600); Snap(shot, Application.OpenForms.OfType<Dialog>().First()); Environment.Exit(0); }
@@ -50,6 +51,10 @@ partial class MainForm
         if (c[0] == "cut") Tunnel.SetCut(true);
         if (c[0] == "uncut") Tunnel.SetCut(false);
         if (c[0] == "host") hostTab.Checked = true;
+        if (c[0] == "log") logTab.Checked = true;
+        if (c[0] == "past") pastTab.Checked = true;
+        if (c[0] == "home") homeTab.Checked = true;
+        if (c[0] == "space") space.PerformClick();
         if (c[0] == "no" && d != null) d.Controls.OfType<BlockButton>().First(x => x.DialogResult != DialogResult.OK).PerformClick();
         if (c[0] == "killgame") try { client.Kill(); } catch { }
         if (c[0] == "snap") { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Refresh_(); Snap(c[1], d ?? (Form)this); }

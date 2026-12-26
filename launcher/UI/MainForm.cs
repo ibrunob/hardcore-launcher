@@ -60,7 +60,7 @@ partial class MainForm : Form
     bool editAddress;
 
     readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Deep, ForeColor = Theme.Dim, Font = Theme.Letter("Consolas", 9f), AccessibleName = "Mensajes del servidor" };
-    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), copyLog = new BlockButton("Copiar", Look.Quiet) { AccessibleName = "Copiar el registro" }, wipe = new BlockButton("Reiniciar todo", Look.Quiet);
+    readonly BlockButton folder = new BlockButton("Abrir carpeta", Look.Quiet), copyLog = new BlockButton("Copiar", Look.Quiet) { AccessibleName = "Copiar el registro" }, space = new BlockButton("", Look.Quiet) { Visible = false }, wipe = new BlockButton("Reiniciar todo", Look.Quiet);
     readonly Label noLog = new Label { ForeColor = Theme.Dim, Text = "Aquí sale lo que dice el servidor cuando alojas la partida." }, noPast = new Label { ForeColor = Theme.Dim, Text = "Todavía no hay intentos. Aparecerán aquí en cuanto juguéis." };
     readonly Field findPast = new Field("Buscar intento, jugador, objetivo o causa…"), findLog = new Field("Filtrar mensajes del servidor…");
     readonly Label summary = new Label { ForeColor = Theme.Dim, Font = Theme.Small, TextAlign = ContentAlignment.MiddleRight };
@@ -88,6 +88,10 @@ partial class MainForm : Form
         Font = Theme.Body;
         ClientSize = new Size(900, 653); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; BackColor = Theme.Back; ForeColor = Theme.Text; DoubleBuffered = true;
+#if TEST
+        // Fuera de la pantalla, para probar sin molestar a quien esté usando el PC.
+        if (Environment.GetEnvironmentVariable("HCL_HIDDEN") == "1") { StartPosition = FormStartPosition.Manual; Location = new Point(-5000, 0); ShowInTaskbar = false; }
+#endif
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         Theme.DarkTitle(this); Theme.DarkScroll(list); Theme.DarkScroll(log); Theme.DarkScroll(past);
 
@@ -123,7 +127,7 @@ partial class MainForm : Form
         Put(joinPanel, backup, 28, 158, 844, 71);
         for (int i = 1; i < 3; i++) Put(joinPanel, new Panel { BackColor = Theme.Panel }, 28, 13 + i * 72, 844, 1);
 
-        Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, copyLog, 692, 17, 60, 28); Put(logPanel, folder, 768, 17, 104, 28);
+        Put(logPanel, Heading("Registro del servidor"), 25, 18, 400, 26); Put(logPanel, space, 420, 17, 170, 28); Put(logPanel, copyLog, 692, 17, 60, 28); Put(logPanel, folder, 768, 17, 104, 28);
         Put(logPanel, findLog, 28, 54, 554, 34); Put(logPanel, follow, 684, 58, 188, 26);
         Put(logPanel, noLog, 28, 104, 600, 24); Put(logPanel, log, 28, 100, 844, 403);
         Put(pastPanel, Heading("Historial"), 25, 18, 200, 26); Put(pastPanel, record, 230, 18, 510, 26); Put(pastPanel, wipe, 762, 17, 110, 28);
@@ -134,7 +138,9 @@ partial class MainForm : Form
         Put(this, guide, 22, 619, 110, 28); Put(this, tips, 150, 619, 280, 28); Put(this, sodium, 466, 620, 170, 26); Put(this, number, 672, 619, 203, 28); Put(this, updateButton, 652, 618, 220, 30);
         Theme.Fit(this);
         past.ItemHeight = past.Height / 11;
-        foreach (var b in new[] { copyLog, folder, wipe, undo }) { b.End = true; Hug(b); }
+        foreach (var b in new[] { copyLog, folder, wipe, undo, space }) b.End = true;
+        foreach (var b in new[] { copyLog, folder, wipe, undo }) Hug(b);
+        space.Left = copyLog.Left - space.Width - (folder.Left - copyLog.Right);
         log.Height -= log.Height % log.Font.Height; // sin media línea al final
 
         string emb = Invite.Read();
@@ -151,6 +157,7 @@ partial class MainForm : Form
         foreach (var t in new[] { homeTab, pastTab, logTab }) t.CheckedChanged += (s, e) =>
         {
             if (!((Segment)s).Checked) return;
+            if (logTab.Checked) MeasureLost();
             Refresh_(); if (logTab.Checked && follow.Checked) { log.SelectionStart = log.TextLength; log.ScrollToCaret(); }
         };
         help.Click += (s, e) => OpenHelp();
@@ -163,9 +170,13 @@ partial class MainForm : Form
         friend.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(AddFriends); friend.Box.Focus(); };
         friend.Box.TextChanged += (s, e) => Hint(ListHint, false);
         address.Box.KeyDown += async (s, e) => { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; await Guard(Play); };
-        address.Box.TextChanged += (s, e) => { cfg.address = address.Box.Text.Trim(); };
+        address.Box.TextChanged += (s, e) => { cfg.address = Tunnel.CleanAddress(address.Box.Text); };
         address.Box.Leave += (s, e) => { cfg.Save(); Refresh_(); };
-        paste.Click += (s, e) => { if (Clipboard.ContainsText()) { address.Box.Text = Clipboard.GetText().Trim(); cfg.Save(); Refresh_(); } };
+        paste.Click += (s, e) =>
+        {
+            try { if (Clipboard.ContainsText()) { address.Box.Text = Tunnel.CleanAddress(Clipboard.GetText()); cfg.Save(); Refresh_(); } }
+            catch (ExternalException) { Status("Otro programa está usando el portapapeles. Prueba otra vez."); }
+        };
         changeAddress.Click += (s, e) => { editAddress = true; Refresh_(); address.Box.Focus(); address.Box.SelectAll(); };
         foreach (var b in new[] { changeName, setName }) b.Click += async (s, e) => await Guard(AskName);
         letIn.Click += (s, e) => { var k = party.Waiting.FirstOrDefault(); if (k != null) Answer(k, true); };
@@ -188,6 +199,8 @@ partial class MainForm : Form
         tip.SetToolTip(copyLog, "Copia solo los mensajes visibles");
         copyLog.Click += (s, e) => Clip(log.Text, "Registro copiado.");
         undo.Click += async (s, e) => await Guard(undoWork);
+        space.Click += async (s, e) => await Guard(FreeSpace);
+        tip.SetToolTip(space, "Borra los mundos perdidos. El historial se queda");
         wipe.Click += async (s, e) => await Guard(WipeAll);
         stop.Click += async (s, e) => { if (waitingFor != "") { asking.Cancel(); return; } await Guard(() => StopServer(AskHandover())); };
         newWorld.Click += async (s, e) => await Guard(NewWorld);
@@ -226,6 +239,10 @@ partial class MainForm : Form
         };
         Refresh_();
     }
+
+#if TEST
+    protected override bool ShowWithoutActivation { get { return Environment.GetEnvironmentVariable("HCL_HIDDEN") == "1"; } }
+#endif
 
     /// Teclas de toda la ventana.
     protected override bool ProcessCmdKey(ref Message m, Keys k)
@@ -501,6 +518,8 @@ partial class MainForm : Form
     void UpdateLogVisibility()
     {
         log.Visible = copyLog.Visible = log.TextLength > 0;
+        space.Visible = lostSize >= 50 << 20 && !Paths.Borrowed; space.Enabled = !busy;
+        if (space.Visible) space.Text = "Liberar " + Disk.Text(lostSize);
         noLog.Visible = log.TextLength == 0;
         noLog.Text = pausedMessages != null && pausedMessages.Length == 0 ? "Registro en pausa. Activa «Seguir en directo» para ver los mensajes nuevos." :
             messages.Count == 0 ? "Aquí sale lo que dice el servidor cuando alojas la partida." : "Ningún mensaje coincide con la búsqueda.";
@@ -529,6 +548,7 @@ partial class MainForm : Form
         catch (Exception e)
         {
             note = "";
+            if (!Faults.Expected(e)) Faults.Note("ventana", e);
             // El primer párrafo dice qué ha pasado y el resto qué hacer.
             string m = e is System.Net.WebException ? "Fallo de conexión\n\n" + e.Message : e.Message;
             int i = m.IndexOf("\n\n");

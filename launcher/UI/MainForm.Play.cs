@@ -63,9 +63,18 @@ partial class MainForm
         });
         server.Crashed += () =>
         {
+            if (!party.Hosting) return; // aún no había terminado de encenderse: ya lo cuenta quien lo estaba encendiendo
             var r = relay; bool followed = party.NextHost != null;
             if (r != null) r.Hold();
+            var info = party.Info;
             party.Crash();
+            if (!followed && CanRise())
+            {
+                // Los amigos ven que se está encendiendo otra vez y esperan sin salir del juego.
+                party.Starting(info, Math.Max(Copy.Now, info.epoch + 1));
+                UI(() => RiseAgain(info));
+                return;
+            }
             UI(async () =>
             {
                 Status("El servidor se ha cerrado solo. Mira «Registro»." + (followed ? " Si un amigo sigue la partida, entrarás en ella." : ""));
@@ -73,6 +82,45 @@ partial class MainForm
                 if (relay == r && r != null && !party.Guest && !server.Running) { r.Close(); relay = null; }
             });
         };
+    }
+
+    readonly Queue<DateTime> falls = new Queue<DateTime>();
+    /// Si se cae una y otra vez, encenderlo de nuevo no arregla nada.
+    bool CanRise()
+    {
+        lock (falls)
+        {
+            while (falls.Count > 0 && (DateTime.UtcNow - falls.Peek()).TotalMinutes > 15) falls.Dequeue();
+            falls.Enqueue(DateTime.UtcNow);
+            return falls.Count <= 2;
+        }
+    }
+
+    /// El servidor se ha cerrado solo y ningún amigo puede seguir la partida: se vuelve a encender con el mismo mundo.
+    async void RiseAgain(PartyInfo info)
+    {
+        while (busy) await Task.Delay(200);
+        if (closing || server.Running || !party.Rising) return;
+        busy = true; note = ""; Refresh_(); meter.Value = -1;
+        Status("El servidor se ha cerrado solo. Encendiéndolo otra vez…");
+        try
+        {
+            string version = ServerHost.WorldVersion, uuid = Paths.Borrowed ? "" : cfg.uuid;
+            var game = await Install(version, true);
+            await Task.Run(() => server.Start(game, serverPort, session, uuid, Progress));
+            party.BeginHost();
+            SetThreadExecutionState(0x80000001);
+            if (relay != null) { relay.MoveOrder = server.MoveOrder; relay.Release("127.0.0.1", serverPort); Reattach(); }
+            Done("El servidor se cerró solo y ya ha vuelto. Puede faltar lo último que hicisteis.");
+        }
+        catch (Exception e)
+        {
+            AddLog("No se ha podido volver a encender: " + e.Message);
+            party.Drop();
+            if (relay != null) { relay.Close(); relay = null; }
+            Done("El servidor se ha cerrado solo y no ha vuelto a encenderse. Mira «Registro».");
+        }
+        finally { busy = false; Refresh_(); }
     }
 
     // ---------- alguien quiere entrar ----------
@@ -131,6 +179,8 @@ partial class MainForm
     {
         string addr = cfg.address;
         if (addr == "") throw new UserError("Falta la dirección de tu amigo\n\nPídesela y pégala en la casilla, o pídele que te mande su launcher: ya la lleva puesta.");
+        // Llamarse a uno mismo no contesta nunca, y se tardaba casi un minuto en decirlo.
+        if (addr == cfg.hostAddress) throw new UserError("Esa dirección es la tuya\n\nPara jugar en tu partida, elige «Alojar partida». Para entrar en la de un amigo, pídele la suya.");
         bool p2p = Tunnel.IsAddress(addr);
         if (!p2p) { string h; int n; Game.SplitAddress(addr, out h, out n); }
         cfg.Save();
@@ -293,16 +343,20 @@ partial class MainForm
         });
     }
 
+    Task standing = Task.CompletedTask;
     /// Tiene encendida la conexión de este launcher aunque no se aloje nada, para que los demás lo encuentren.
-    async Task Standby()
+    /// De una en una: si no, una que se rinde tarde cierra la puerta que otra acaba de abrir.
+    Task Standby() { return standing = StandbyAfter(standing); }
+    async Task StandbyAfter(Task before)
     {
+        await before;
         party.Name = cfg.offlineName;
         if (server.Running || !Auth.ValidName(cfg.offlineName)) return;
         if (cfg.backup != "yes" || !Party.EnoughMemory) { party.CanHost = false; return; }
         if (server.Door.IsOpen && party.CanHost && party.Address != "") return;
-        string key = P2pKey();
         try
         {
+            string key = P2pKey();
             await Task.Run(() =>
             {
                 CloseDoor();
@@ -312,6 +366,7 @@ partial class MainForm
             });
             party.CanHost = true;
         }
+        catch (OperationCanceledException) { CloseDoor(); }
         catch (Exception e) { CloseDoor(); AddLog("Este PC no puede quedar de reserva: " + e.Message); }
     }
     void CloseDoor() { party.CanHost = false; party.Address = ""; server.Door.Close(); tunnel.Close(); }
@@ -379,6 +434,8 @@ partial class MainForm
         Status("Abriendo Minecraft otra vez…");
         try { p.Kill(); } catch (InvalidOperationException) { } catch (Win32Exception) { }
         Launch(playing);
+        await Task.Delay(8000);
+        if (note == "Abriendo Minecraft otra vez…") { note = ""; Refresh_(); } // ya se ha abierto
     }
 
     void StartClient(Game game, string host, int port)
@@ -470,6 +527,8 @@ partial class MainForm
             }
         }
         string version = await PickVersion();
+        long free = await Task.Run(() => Disk.Free);
+        if (free < 2L << 30 && !Dialog.Ask(this, "Queda poco sitio en el disco", "Solo hay " + Disk.Text(free) + " libres, y si se llena mientras jugáis el mundo se puede estropear.\n\nEn «Registro» puedes borrar los mundos perdidos.", "Encender igualmente", "Ahora no", true)) return;
         var game = await Install(version, true);
         await StartServer(game, info);
         StartClient(game, "127.0.0.1", serverPort);
@@ -522,6 +581,8 @@ partial class MainForm
     string shut = ""; // por qué no se puede entrar desde fuera; vacío si se puede
     async Task StartServer(Game game, PartyInfo info)
     {
+        // Al abrir el launcher se prepara la conexión de reserva. Si aún está en ello, que lo deje antes de poner la de verdad.
+        tunnel.Close(); await standing;
         await Task.Run(() => CloseDoor());
         await WriteAllowed();
         int port = serverPort = cfg.port;
@@ -665,6 +726,31 @@ partial class MainForm
         if (server.Running) throw new UserError("El servidor todavía se está cerrando. Prueba en unos segundos.");
         await Task.Run(() => ServerHost.ArchiveWorld());
         Done("Pulsa JUGAR para crear el mundo nuevo.");
+    }
+
+    long lostSize; bool measuring;
+    /// Mira cuánto ocupan los mundos perdidos. Son miles de archivos, así que se hace aparte.
+    async void MeasureLost()
+    {
+        if (measuring) return;
+        measuring = true;
+        try { lostSize = await Task.Run(() => ServerHost.LostWorlds().Sum(d => Disk.Size(d))); }
+        catch (Exception e) { if (!Faults.Expected(e)) throw; lostSize = 0; }
+        finally { measuring = false; }
+        Refresh_();
+    }
+
+    async Task FreeSpace()
+    {
+        var lost = await Task.Run(() => ServerHost.LostWorlds());
+        if (lost.Count == 0) { MeasureLost(); return; }
+        if (!Dialog.Ask(this, lost.Count == 1 ? "¿Borrar el mundo perdido?" : "¿Borrar los " + lost.Count + " mundos perdidos?",
+            "Se liberan " + Disk.Text(lostSize) + ". No van a la Papelera, así que no se pueden recuperar.\n\nSe quedan el mundo actual, los superados, el historial y las repeticiones.", "Borrar", "Cancelar", true)) return;
+        Status("Borrando los mundos perdidos…");
+        long before = lostSize;
+        await Task.Run(() => ServerHost.Forget(lost));
+        lostSize = await Task.Run(() => ServerHost.LostWorlds().Sum(d => Disk.Size(d)));
+        Done(before > lostSize ? "Liberados " + Disk.Text(before - lostSize) + "." : "No se han podido borrar: algún programa los tiene abiertos.");
     }
 
     async Task WipeAll()

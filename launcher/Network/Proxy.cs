@@ -80,7 +80,7 @@ class Proxy
 #if TEST
             catch (Exception e) { lock (typeof(Proxy)) File.AppendAllText(Path.Combine(Paths.Dir(), "proxy.log"), DateTime.Now.ToString("HH:mm:ss.fff ") + e + "\n"); }
 #else
-            catch (Exception) { }
+            catch (Exception e) { if (!Faults.Expected(e)) Faults.Note("en segundo plano", e); }
 #endif
         }) { IsBackground = true }.Start();
     }

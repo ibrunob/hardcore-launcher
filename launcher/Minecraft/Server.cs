@@ -28,6 +28,8 @@ class ServerHost
         public volatile bool Shared, Alone; // el mod de vida compartida va; hacía falta y no va
         public volatile bool Closing; // ha empezado a pararse
         public Challenge Challenge;
+        /// La ventana lo pregunta cada segundo, también en el instante en que aún no se ha llegado a abrir.
+        public bool Alive { get { try { return !P.HasExited; } catch (InvalidOperationException) { return false; } } }
     }
     Box cur, next;
 
@@ -58,7 +60,7 @@ class ServerHost
         deaths = new Deaths();
     }
 
-    public bool Running { get { return cur != null && !cur.P.HasExited; } }
+    public bool Running { get { Box b = cur; return b != null && b.Alive; } }
 
     /// Este mundo debería ir con vida compartida, pero cada uno tiene la suya.
     public bool Unshared { get { return Running && cur.Alone; } }
@@ -68,15 +70,18 @@ class ServerHost
     public int DeathsOf(string name) { return deaths.Of(name); }
     public System.Collections.Generic.Dictionary<string, int> AllDeaths { get { return deaths.All; } }
     public int TotalDeaths { get { return deaths.Total; } }
-    /// Mundos perdidos o dejados atrás.
+    /// Mundos perdidos o dejados atrás. Manda la cuenta de las carpetas, pero si alguien borra alguna para hacer sitio el historial se acuerda.
     public static int PastWorlds
     {
-        get { int n; return Math.Max(0, Directory.GetDirectories(Paths.Past).Length + (int.TryParse(ReadText(PastFile), out n) ? n : 0)); }
+        get
+        {
+            int n; Runs h = runs; Run last = h == null ? null : h.all.LastOrDefault();
+            return Math.Max(last == null ? 0 : last.over ? last.n : last.n - 1, Directory.GetDirectories(Paths.Past).Length + (int.TryParse(Disk.Line(PastFile), out n) ? n : 0));
+        }
         // Los que se perdieron en el PC de otro no están en esta carpeta, pero cuentan igual.
-        set { File.WriteAllText(PastFile, (value - Directory.GetDirectories(Paths.Past).Length).ToString()); }
+        set { Disk.Save(PastFile, (value - Directory.GetDirectories(Paths.Past).Length).ToString()); }
     }
     static string PastFile { get { return Path.Combine(Paths.Server, "intentos.txt"); } }
-    static string ReadText(string f) { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }
     public static DateTime WorldSince { get { return Directory.GetCreationTime(Paths.World); } }
     /// Lo mismo, como Copy.Now. Es lo que dice si un intento del historial es el de este mundo.
     public static long WorldStart { get { return Seconds(Paths.World); } }
@@ -99,7 +104,9 @@ class ServerHost
             if (made && same) r.version = game.Id; // puede haberse actualizado
             else
             {
-                if (r != null && !made && r.played == 0 && r.players.Count == 0) runs.all = runs.all.Take(runs.all.Count - 1).ToList(); // no llegó a crearse
+                if (r != null && !made)
+                    if (r.played == 0 && r.players.Count == 0) runs.all = runs.all.Take(runs.all.Count - 1).ToList(); // no llegó a crearse
+                    else r.over = true;
                 // Un mundo de antes de que hubiera historial: solo se sabe hasta dónde llegaron, por los avances que tiene guardados.
                 r = made ? new Run { start = WorldStart, step = Challenge.StepOf(PlayerFiles(Paths.World, "*").Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "advancements")) }
                     : new Run { start = NewFolder(Paths.World), rules = runs.next.Clone() };
@@ -113,7 +120,7 @@ class ServerHost
 
     static string VersionFile { get { return Path.Combine(Paths.Server, "version.txt"); } }
     public static bool HasWorld { get { return File.Exists(Path.Combine(Paths.World, "level.dat")); } }
-    public static string WorldVersion { get { return HasWorld && File.Exists(VersionFile) ? File.ReadAllText(VersionFile).Trim() : null; } }
+    public static string WorldVersion { get { return HasWorld && File.Exists(VersionFile) ? Disk.Line(VersionFile) : null; } }
 
     public static void BackupWorld()
     {
@@ -140,13 +147,28 @@ class ServerHost
         foreach (string d in dirs.Where(Directory.Exists).ToList()) Retry(() => Directory.Move(d, Path.Combine(aside, Path.GetFileName(d))));
         lock (Runs.Gate)
         {
-            foreach (string f in new[] { Paths.Runs, Paths.Deaths, PastFile, SwapFile, Path.Combine(Paths.Server, "mundo.txt") }.Where(File.Exists)) Retry(() => File.Move(f, Path.Combine(aside, Path.GetFileName(f))));
+            foreach (string f in new[] { Paths.Runs, Paths.Deaths, PastFile, SwapFile, Path.Combine(Paths.Server, "mundo.txt") }.SelectMany(Disk.Parts).Where(File.Exists)) Retry(() => File.Move(f, Path.Combine(aside, Path.GetFileName(f))));
             runs = new Runs { next = runs.next }; // las reglas elegidas se quedan
         }
         SaveRuns();
         deaths.Load();
         Party.Forgotten();
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(aside, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+    }
+
+    /// Los mundos perdidos que se pueden borrar para hacer sitio. Los superados no: esos se guardan de recuerdo.
+    public static List<string> LostWorlds()
+    {
+        Runs h = runs;
+        return Directory.GetDirectories(Paths.Past).Where(d => (h == null || !h.all.Any(r => r.won && Math.Abs(r.start - Seconds(d)) <= 5))
+            && !PlayerFiles(d, "*").Any(f => Path.GetFileName(Path.GetDirectoryName(f)) == "advancements" && Challenge.Killed(f))).ToList();
+    }
+    /// Los borra. La cuenta de intentos y el historial se quedan como están.
+    public static void Forget(IEnumerable<string> lost)
+    {
+        int count = PastWorlds;
+        try { foreach (string d in lost) try { Directory.Delete(d, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        finally { PastWorlds = count; }
     }
 
     static void Archive(string world)
@@ -377,7 +399,7 @@ class ServerHost
 
             // El mundo nuevo se prepara a la vez, si hay memoria para dos servidores.
             string world = "world-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            bool both = new Microsoft.VisualBasic.Devices.ComputerInfo().AvailablePhysicalMemory > 2UL << 30;
+            bool both = Native.FreeMemory > 2UL << 30;
 #if TEST
             string force = Environment.GetEnvironmentVariable("HCL_BOTH");
             Log("TEST a la vez: " + both + " forzado: " + force);
@@ -502,7 +524,7 @@ class ServerHost
         File.Delete(LogFile(world));
         File.WriteAllText(LogConfig, LogXml);
         File.WriteAllText(Path.Combine(Paths.Server, "eula.txt"), "eula=true\n");
-        File.WriteAllText(VersionFile, game.Id);
+        Disk.Save(VersionFile, game.Id);
 
         ulong ramGb = new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory >> 30;
         int gb = (int)Math.Max(1, Math.Min(4, ramGb / 5));
@@ -518,7 +540,8 @@ class ServerHost
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             }
         };
-        DataReceivedEventHandler onLine = (s, e) =>
+        // Aquí un fallo cerraría el launcher, y con él la partida de todos.
+        DataReceivedEventHandler onLine = (s, e) => Faults.Shield("al leer el servidor", () =>
         {
             if (e.Data == null) return;
             lock (tail) { tail.Enqueue(e.Data); if (tail.Count > 6) tail.Dequeue(); }
@@ -539,10 +562,10 @@ class ServerHost
 #endif
             if (!quiet && box == cur) Log(line);
             if (e.Data.Contains("]: Done (")) ready.TrySetResult(true);
-        };
+        });
         p.OutputDataReceived += onLine;
         p.ErrorDataReceived += onLine;
-        p.Exited += (s, e) =>
+        p.Exited += (s, e) => Faults.Shield("al cerrarse el servidor", () =>
         {
             reto.Close();
             p.WaitForExit(); // las últimas líneas, que son las que dicen qué ha pasado, llegan después que este aviso
@@ -554,7 +577,7 @@ class ServerHost
             proxy.Hold();
             if (!stopping) Crashed();
             Exited();
-        };
+        });
         Guid real;
         if (main && player != null && Guid.TryParse(oldUuid, out real)) SwapPlayer(real.ToString(), new Guid(player.Uuid).ToString());
         if (main) cur = box; else next = box;
@@ -643,9 +666,9 @@ class ServerHost
         Guid real;
         if (Guid.TryParse(realUuid, out real)) RenamePlayer(dir, Auth.OfflineUuid(name), real.ToString());
         Paths.WorldName = world;
-        File.WriteAllText(VersionFile, c.version);
+        Disk.Save(VersionFile, c.version);
         PastWorlds = c.past;
-        File.WriteAllText(Paths.Deaths, Json.Write(c.deaths));
+        Disk.Save(Paths.Deaths, Json.Write(c.deaths));
         deaths.Load();
         // Si quien la llevaba tenía un launcher sin historial, se sigue con el de aquí, siempre que sea el de esta partida.
         var here = PartyInfo.Load(Path.Combine(Paths.Server, "partida.json"));

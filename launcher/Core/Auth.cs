@@ -8,7 +8,7 @@ class Session { public string Name, Uuid, Token, Xuid = ""; public bool Offline;
 /// Identidad local: sin conexión con Microsoft, el nombre lo elige el jugador.
 static class Auth
 {
-    public static bool ValidName(string n) { return Regex.IsMatch(n ?? "", "^[A-Za-z0-9_]{3,16}$"); }
+    public static bool ValidName(string n) { return Regex.IsMatch(n ?? "", @"\A[A-Za-z0-9_]{3,16}\z"); }
 
     public static Session Offline(string name)
     {

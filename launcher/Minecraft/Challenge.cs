@@ -53,6 +53,13 @@ class Challenge
         return step;
     }
 
+    /// Si en ese archivo de avances pone que mató al dragón.
+    public static bool Killed(string advancements)
+    {
+        try { return Json.Parse(System.IO.File.ReadAllText(advancements)).Str("minecraft:end/kill_dragon", "done") == "True"; }
+        catch (Exception) { return true; } // si no se puede leer, mejor no arriesgarse
+    }
+
     /// Con el servidor ya listo.
     public void Begin()
     {

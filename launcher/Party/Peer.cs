@@ -21,14 +21,12 @@ class PartyInfo
 
     public static PartyInfo Load(string file)
     {
-        try { var p = Json.Convert<PartyInfo>(Json.Parse(File.ReadAllText(file))); if (p != null && ValidId(p.id)) { p.known = Clean(p.known); return p; } }
-        catch (Exception) { }
-        return null;
+        return Disk.Load(file, t => { var p = Json.Convert<PartyInfo>(Json.Parse(t)); if (p == null || !ValidId(p.id)) return null; p.known = Clean(p.known); return p; });
     }
     public void Save(string file)
     {
         string text; lock (this) text = Json.Write(this);
-        for (int i = 0; ; i++) try { File.WriteAllText(file, text); return; } catch (IOException) { if (i == 5) return; Thread.Sleep(50); }
+        Disk.Save(file, text);
     }
     public static List<Friend> Clean(IEnumerable<Friend> l)
     {

@@ -100,7 +100,7 @@ En **Registro**, desactiva **Seguir en directo** para leer y filtrar los mensaje
 - **Windows dice que protegió el PC:** sale porque el programa no está firmado. Pulsa «Más información» y «Ejecutar de todas formas». Todo el código está aquí, por si quieres revisarlo o [compilarlo tú](CONTRIBUTING.md#mandar-código).
 - **No consigues entrar en la partida de tu amigo:** tiene que tenerla encendida (JUGAR), haberte dejado entrar y haber aceptado el aviso del firewall. Si pulsó «No» sin querer, que escriba tu nombre en «Añade a tus amigos». Comprueba también que la dirección es la suya.
 - **No deja cambiar la versión ni pasar a «Unirme a un amigo»:** para el servidor y cierra Minecraft.
-- **Otra cosa:** en «Registro», pulsa «Copiar» y [cuéntalo aquí](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
+- **Otra cosa:** en «Registro», pulsa «Copiar» (y si en «Abrir carpeta» hay un archivo `fallos.log`, adjúntalo) y [cuéntalo aquí](https://github.com/ibrunob/hardcore-launcher/issues/new/choose).
 
 ## Repeticiones de las muertes
 
@@ -131,6 +131,12 @@ En **«Historial»**, arriba, se ven todos los intentos: cuánto duraron, hasta 
 
 **¿Y si se desconecta quien aloja?**
 Si el resto guardó copias del mundo, la partida se pasa sola al PC de un amigo y Minecraft se conecta de nuevo sin que tengáis que hacer nada. Como mucho se pierde alrededor de un minuto de lo último jugado. Con versiones anteriores a la 26.4, el juego se cierra y se vuelve a abrir solo.
+
+**¿Y si el servidor se cierra solo?**
+El launcher lo vuelve a encender con el mismo mundo en cuanto se cae, y los demás esperan sin salir del juego. Puede faltar lo último que hicisteis. Si se cae tres veces en un cuarto de hora, se queda apagado: mira **«Registro»**.
+
+**Me estoy quedando sin sitio en el disco**
+Cada mundo perdido se guarda. En **«Registro»**, el botón **«Liberar…»** dice cuánto ocupan y los borra. No toca el mundo actual, los que hayáis superado, el historial ni las repeticiones.
 
 **He cerrado el juego, ¿se apaga la partida?**
 No. Quien aloja puede seguir jugando con el resto. Cierra siempre con calma y, si vas a apagar el servidor, el launcher te preguntará antes y guardará el mundo.

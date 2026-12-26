@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 /// Marcador de muertes en el lateral y corazones en la lista de jugadores (Tab).
 /// Usa el marcador normal de Minecraft, pero la cuenta se guarda aquí porque el mundo se reinicia.
@@ -21,9 +22,14 @@ class Deaths
         lock (count)
         {
             count.Clear();
-            try { foreach (var kv in Json.Parse(File.ReadAllText(Paths.Deaths)).Map()) if (Auth.ValidName(kv.Key)) count[kv.Key] = Convert.ToInt32(kv.Value); }
-            catch (Exception) { }
+            foreach (var kv in Disk.Load(Paths.Deaths, t => Json.Parse(t).Map().Where(k => Auth.ValidName(k.Key)).ToDictionary(k => k.Key, k => Convert.ToInt32(k.Value))) ?? new Dictionary<string, int>()) count[kv.Key] = kv.Value;
         }
+    }
+    /// Si algo tiene abierto el archivo se vuelve a intentar un poco más tarde: mientras tanto la cuenta buena es la de aquí.
+    void Save(string file, int tries = 0)
+    {
+        bool ok; lock (count) ok = file != Paths.Deaths || Disk.Save(file, Json.Write(count));
+        if (!ok && tries < 20) Task.Delay(3000).ContinueWith(t => Save(file, tries + 1));
     }
     public Dictionary<string, int> All { get { lock (count) return new Dictionary<string, int>(count); } }
 
@@ -79,8 +85,8 @@ class Deaths
             count.TryGetValue(name, out before);
             if (now <= before) return false;
             count[name] = now;
-            File.WriteAllText(Paths.Deaths, Json.Write(count));
         }
+        Save(Paths.Deaths);
         return true;
     }
 }

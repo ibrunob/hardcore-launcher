@@ -24,8 +24,8 @@ static class Paths
     static string WorldFile { get { return Path.Combine(Server, "mundo.txt"); } }
     public static string WorldName
     {
-        get { try { string n = File.ReadAllText(WorldFile).Trim(); return n == "" ? "world" : n; } catch (IOException) { return "world"; } }
-        set { File.WriteAllText(WorldFile, value); }
+        get { return Disk.Line(WorldFile) ?? "world"; }
+        set { if (!Disk.Save(WorldFile, value)) throw new IOException("No se ha podido apuntar cuál es el mundo actual en " + WorldFile); }
     }
 
     static string GetRoot()

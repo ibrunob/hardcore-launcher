@@ -31,10 +31,24 @@ static class Program
             if (open != IntPtr.Zero) { ShowWindow(open, 9); SetForegroundWindow(open); }
             return;
         }
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (s, e) => OnFault(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Faults.Note("cierre", e.ExceptionObject as Exception ?? new Exception("" + e.ExceptionObject));
         Net.Init();
         Application.Run(new MainForm());
 #if !TEST
         GC.KeepAlive(mutex);
 #endif
+    }
+
+    static bool telling;
+    /// Un fallo en la ventana no apaga la partida: se cuenta y se sigue.
+    static void OnFault(Exception e)
+    {
+        Faults.Note("ventana", e);
+        if (telling) return; // con un aviso basta
+        telling = true;
+        try { Dialog.Tell(Form.ActiveForm, "Algo no ha ido bien", "Puedes seguir jugando. Si se repite, cuéntalo con lo que pone en «fallos.log»: está en «Registro», «Abrir carpeta».\n\n" + e.Message); }
+        finally { telling = false; }
     }
 }

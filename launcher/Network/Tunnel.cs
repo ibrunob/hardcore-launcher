@@ -36,7 +36,15 @@ class Tunnel
     /// Por dónde van los datos: «directa», «por relé», o vacío si aún no se sabe.
     public string Way { get { return way; } }
 
-    public static bool IsAddress(string a) { return Regex.IsMatch(a ?? "", "^endpoint[a-z2-7]{50,}$"); }
+    public static bool IsAddress(string a) { return Regex.IsMatch(a ?? "", "\\Aendpoint[a-z2-7]{50,}\\z"); }
+
+    /// La dirección que hay en lo que alguien ha pegado: puede venir con saltos de línea o dentro de un mensaje entero.
+    public static string CleanAddress(string text)
+    {
+        text = (text ?? "").Trim();
+        Match m = Regex.Match(text, "endpoint[a-z2-7]{50,}");
+        return m.Success ? m.Value : text;
+    }
 
     /// La clave decide la dirección: mientras se conserve, la dirección no cambia.
     public static string NewKey()
@@ -73,7 +81,11 @@ class Tunnel
             var m = Regex.Match(l, @"\bendpoint([a-z2-7]{50,})");
             if (m.Success) found.TrySetResult("endpoint" + OnlyId(m.Groups[1].Value));
         });
-        if (found.Task.Wait(30000)) return found.Task.Result;
+        for (DateTime end = DateTime.UtcNow.AddSeconds(30); DateTime.UtcNow < end; )
+        {
+            if (found.Task.Wait(200)) return found.Task.Result;
+            if (proc == null) throw new OperationCanceledException(); // lo han cerrado: ya no hace falta
+        }
         Close();
         throw new UserError("No se ha podido preparar la conexión. Comprueba tu internet, para el servidor y prueba otra vez.");
     }

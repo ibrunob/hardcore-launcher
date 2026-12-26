@@ -169,12 +169,13 @@ partial class Party
         for (; session == me; Thread.Sleep(500))
         {
             lock (links) if (!links.Any(l => l.Backup)) continue;
-            if (Paths.WorldName != world) next = DateTime.MinValue; // mundo nuevo: la copia de antes ya no vale
+            string here = Paths.WorldName;
+            if (here != world) { world = here; next = DateTime.MinValue; } // mundo nuevo: la copia de antes ya no vale
             if (DateTime.UtcNow < next) continue;
             var clock = Stopwatch.StartNew(); Copy made = null;
             try
             {
-                if (server.Frozen(dir => { var c = Describe(); c.world = Path.GetFileName(dir); made = s.Take(dir, c); }) && made != null) world = made.world;
+                server.Frozen(dir => { var c = Describe(); c.world = world = Path.GetFileName(dir); made = s.Take(dir, c); });
                 next = DateTime.UtcNow.AddSeconds(made == null ? 5 : Math.Max(60, clock.Elapsed.TotalSeconds * 20));
 #if TEST
                 if (made != null) Log("copia " + made.Key + ": " + made.files.Count + " archivos, " + (made.files.Sum(f => f.n) >> 20) + " MB, " + clock.ElapsedMilliseconds + " ms");

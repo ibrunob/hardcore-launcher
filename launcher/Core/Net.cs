@@ -98,16 +98,32 @@ static class Net
     /// Como Get, pero guarda una copia en disco y la usa cuando no hay conexión.
     public static string GetCached(string url, string file)
     {
-        string body;
-        try { body = Get(url); }
-        catch (Exception)
+        string body; bool have = File.Exists(file);
+        // Sin internet cada intento puede tardar medio minuto en rendirse, y al empezar se hacen unos cuantos.
+        if (have && (DateTime.UtcNow - down).TotalSeconds < 60) return File.ReadAllText(file);
+        try
         {
-            if (File.Exists(file)) return File.ReadAllText(file);
+            body = Get(url);
+            if (!Whole(file, body)) throw new UserError("La respuesta de " + new Uri(url).Host + " no es la que tocaba\n\nSi estás en un wifi que pide iniciar sesión, ábrelo antes en el navegador.");
+            down = DateTime.MinValue;
+        }
+        catch (Exception e)
+        {
+            var w = e as WebException; if (w != null && w.Response == null) down = DateTime.UtcNow;
+            if (have) return File.ReadAllText(file);
             throw;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(file));
-        File.WriteAllText(file, body);
+        try { File.WriteAllText(file, body); } catch (IOException) { } // es solo para la próxima vez
         return body;
+    }
+    static DateTime down; // cuándo no se ha podido llegar a internet
+
+    /// Un wifi que pide iniciar sesión contesta con su página a cualquier dirección: eso no puede quedarse en el sitio de la copia buena.
+    public static bool Whole(string file, string body)
+    {
+        string t = body.Trim(); char last = t == "" ? ' ' : t[t.Length - 1];
+        return file.EndsWith(".json") ? (t.StartsWith("{") && last == '}') || (t.StartsWith("[") && last == ']') : !t.StartsWith("<");
     }
 
     public static bool Have(FileJob j)

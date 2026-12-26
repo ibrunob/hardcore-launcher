@@ -33,6 +33,8 @@ partial class Party
 
     public bool Hosting { get { return state == "host"; } }
     public bool Guest { get { return state == "guest"; } }
+    /// Se está encendiendo aquí.
+    public bool Rising { get { return state == "start"; } }
 
     public static bool EnoughMemory { get { return new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory > 6UL << 30; } }
 

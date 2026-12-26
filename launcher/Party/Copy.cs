@@ -63,9 +63,11 @@ class Copies
     readonly object taking = new object();
     public Copy Latest { get { return latest; } }
 
-    public Copies(string id)
+    public Copies(string id) : this(id, Paths.Dir("relevo", id)) { }
+    /// La carpeta tiene que llamarse como la partida.
+    public Copies(string id, string root)
     {
-        root = Paths.Dir("relevo", id);
+        this.root = root;
         foreach (string d in Directory.GetDirectories(root))
             try
             {
@@ -74,6 +76,8 @@ class Copies
             }
             catch (Exception) { }
     }
+    /// Corto: en Windows una ruta no puede pasar de 260 letras, y las de dentro del mundo ya son largas.
+    static string Fresh() { return "nueva-" + Guid.NewGuid().ToString("N").Substring(0, 6); }
     public string Folder(Copy c) { return Path.Combine(root, c.Key); }
 
     public static long Blocks(long size) { return (size + Block - 1) / Block; }
@@ -83,7 +87,7 @@ class Copies
     {
         lock (taking)
         {
-            Copy old = latest; string tmp = Path.Combine(root, "nueva-" + Guid.NewGuid().ToString("N"));
+            Copy old = latest; string tmp = Path.Combine(root, Fresh());
             try
             {
                 Add(c, old, tmp, "world", world);
@@ -151,7 +155,7 @@ class Copies
             if (c.id != Path.GetFileName(root)) throw new IOException("Es de otra partida");
             if (!c.NewerThan(old)) return old;
             if (new DriveInfo(root).AvailableFreeSpace < c.files.Sum(f => f.n) + (2L << 30)) throw new UserError("No queda sitio en el disco para guardar la copia del mundo.");
-            string tmp = Path.Combine(root, "nueva-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(tmp);
+            string tmp = Path.Combine(root, Fresh()); Directory.CreateDirectory(tmp);
             try
             {
                 // Qué bloques faltan.

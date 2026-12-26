@@ -1,5 +1,4 @@
 using System.IO;
-using System.Web.Script.Serialization;
 
 class Config
 {
@@ -26,14 +25,11 @@ class Config
 
     public static Config Load()
     {
-        try { return new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config(); }
-        catch { return new Config(); }
+        var c = Disk.Load(FilePath, t => Json.Convert<Config>(Json.Parse(t))) ?? new Config();
+        // Un «null» escrito a mano no debe tirar el launcher.
+        foreach (var f in typeof(Config).GetFields()) if (f.FieldType == typeof(string) && f.GetValue(c) == null) f.SetValue(c, "");
+        if (c.port < 1 || c.port > 65535) c.port = 25565;
+        return c;
     }
-    public void Save()
-    {
-        string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, Json.Write(this));
-        File.Delete(FilePath);
-        File.Move(tmp, FilePath);
-    }
+    public void Save() { Disk.Save(FilePath, Json.Write(this)); }
 }

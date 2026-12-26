@@ -24,6 +24,11 @@ static class Native
         return j;
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct Memory { public uint Size, Load; public ulong Total, Free, TotalPage, FreePage, TotalVirtual, FreeVirtual, Extended; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory m);
+    /// La memoria que Windows puede dar todavía, en bytes: con mucho abierto se acaba lo que puede prometer antes que la libre, y Java se cae.
+    public static ulong FreeMemory { get { var m = new Memory(); m.Size = (uint)Marshal.SizeOf(m); return GlobalMemoryStatusEx(ref m) ? Math.Min(m.Free, m.FreePage) : ulong.MaxValue; } }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string link, string file, IntPtr security);
     /// El mismo archivo con otro nombre, sin ocupar más. False si el disco no lo admite.
     public static bool HardLink(string file, string link) { return CreateHardLink(link, file, IntPtr.Zero); }
