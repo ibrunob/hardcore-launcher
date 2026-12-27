@@ -51,6 +51,8 @@ class Game
     public static bool HasShared(string id) { return Number(id) >= new Version(26, 1); }
     /// El del cronómetro, que va en el juego de cada uno.
     public static bool HasTimer(string id) { return Number(id) >= new Version(26, 1); }
+    /// El de fullbright, que va en el juego de cada uno.
+    public static bool HasFullbright(string id) { return Number(id) >= new Version(26, 1); }
 
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
     public static string InstalledId()
@@ -96,12 +98,14 @@ class Game
         catch (Exception) { } // a una versión recién salida le falta unos días
     }
 
-    // ---------- los mods del juego: cronómetro y Sodium ----------
+    // ---------- los mods del juego: cronómetro, fullbright y Sodium ----------
 
     /// Con qué se abre el juego para que cargue los mods. Null si se abre el normal.
     object fabric;
     /// El interruptor de Sodium.
     public static volatile bool UseSodium = true;
+    /// El interruptor de Fullbright.
+    public static volatile bool UseFullbright = true;
     /// El mod que hace que vaya más fluido. Null si no se puede usar.
     byte[] sodium;
     /// La versión en la que el juego no ha llegado a abrirse: hasta reiniciar el launcher va sin Sodium, o sin ningún mod.
@@ -193,9 +197,9 @@ class Game
         foreach (string d in Directory.GetDirectories(dir)) Directory.Delete(d, true);
         foreach (string f in Directory.GetFiles(dir)) File.Delete(f);
     }
-    static byte[] Timer()
+    static byte[] Embedded(string name)
     {
-        using (var from = typeof(Game).Assembly.GetManifestResourceStream("speedrun.jar"))
+        using (var from = typeof(Game).Assembly.GetManifestResourceStream(name))
         using (var m = new MemoryStream()) { from.CopyTo(m); return m.ToArray(); }
     }
     /// Prohíbe crear nada en la carpeta, o lo vuelve a permitir.
@@ -263,7 +267,8 @@ class Game
         WriteFirstOptions();
         string noPacks = LockPacks(), mods = null;
         var use = new Dictionary<string, byte[]>(); bool fast = UseSodium && sodium != null && noSodium != Id;
-        if (HasTimer(Id)) use["cronometro.jar"] = Timer();
+        if (HasTimer(Id)) use["cronometro.jar"] = Embedded("speedrun.jar");
+        if (HasFullbright(Id) && UseFullbright) use["fullbright.jar"] = Embedded("fullbright.jar");
         if (fast) use["sodium.jar"] = sodium;
         if (fabric != null && failed != Id && use.Count > 0) try { mods = LockMods(use); } catch (Exception) { }
         object with = mods == null ? null : fabric;

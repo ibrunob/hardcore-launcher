@@ -22,6 +22,7 @@ Está inspirado en las series de Minecraft hardcore de **Peereira** y **Agustin5
 - **Si quien aloja se cae, la partida sigue.** Los amigos guardan una copia del mundo y otro puede continuar.
 - **Se actualiza solo.** Si hay una versión nueva, el launcher te avisa con un botón para actualizar.
 - **Con Sodium.** El juego lleva ya puesto este mod de rendimiento, en todas las versiones. Si en algún PC no funciona, se abre sin él. Se puede apagar abajo, en **«Usar Sodium»**.
+- **Con Fullbright.** Ilumina las cuevas, la noche y el Nether/End (desde la 26.1). En el juego se activa y desactiva con la tecla `G` (se puede cambiar en Controles), y abajo en el launcher con **«Fullbright»**.
 - **Sin trampas.** No se pueden usar paquetes de texturas (resource packs), ni añadir otros mods, así nadie puede usar uno de rayos X.
 - **Elige la versión.** Podéis jugar en la última o en cualquiera desde la 1.20.5. La elige quien aloja, y todos usan la misma.
 

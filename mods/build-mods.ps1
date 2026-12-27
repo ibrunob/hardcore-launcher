@@ -1,5 +1,5 @@
-# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar) y el del juego (speedrun.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
-# replay usa clases de Minecraft: compila contra la versión indicada. sharedlife y speedrun, contra la más antigua en la que funcionan.
+﻿# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar) y los del juego (speedrun.jar y fullbright.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
+# replay usa clases de Minecraft: compila contra la versión indicada. sharedlife, speedrun y fullbright, contra la más antigua en la que funcionan.
 param([string]$Minecraft = '26.4.1')
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
@@ -37,11 +37,11 @@ function Use-Client($version) {
     Move-Item "$tmp\client.jar.tmp" "$tmp\client.jar"
 }
 $jar = (Get-ChildItem 'C:\Program Files\Java\*\bin\jar.exe' | Sort-Object { [int]($_.FullName -replace '.*jdk-(\d+).*', '$1' -replace '\D.*', '0') } | Select-Object -Last 1).FullName
-foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun') {
-    $version = if ($mod -in 'sharedlife', 'speedrun') { '26.1' } else { $Minecraft }
+foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun', 'fullbright') {
+    $version = if ($mod -in 'sharedlife', 'speedrun', 'fullbright') { '26.1' } else { $Minecraft }
     Use-Minecraft $version
     $cp = "$lib\*"
-    if ($mod -eq 'speedrun') { Use-Client $version; $cp = "$tmp\client.jar;$cp" }
+    if ($mod -in 'speedrun', 'fullbright') { Use-Client $version; $cp = "$tmp\client.jar;$cp" }
     $out = "$tmp\$mod"
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     New-Item -ItemType Directory $out | Out-Null

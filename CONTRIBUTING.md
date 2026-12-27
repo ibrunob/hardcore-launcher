@@ -42,7 +42,7 @@ Para probar sin tocar tus mundos, mira [Pruebas](#pruebas).
 | `launcher/Party` | La partida entre varios PC: copias del mundo y relevo de host |
 | `launcher/UI` | La ventana |
 | `tests` | Las pruebas |
-| `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor, y el cronómetro (`speedrun`), que va en el juego de cada uno |
+| `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor, y el cronómetro (`speedrun`) y `fullbright`, que van en el juego de cada uno |
 
 Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede estropear.
 
@@ -86,7 +86,7 @@ Lo que no se puede perder (la configuración, el historial, las muertes, cuál e
 
 ## Los mods del juego
 
-- El juego de cada uno se abre con Fabric en todas las versiones, con Sodium y, desde la 26.1, el cronómetro (`Game.Launch`).
+- El juego de cada uno se abre con Fabric en todas las versiones, con Sodium y, desde la 26.1, el cronómetro y fullbright (`Game.Launch`).
 - Sodium se baja de Modrinth a cada PC (`Game.Sodium`). Su licencia no deja repartirlo, así que no lo incluyas en el repositorio ni en el `.exe`.
 - Los mods van en una carpeta cerrada (`Game.LockMods`), donde no se puede añadir nada. La caché de Fabric se borra antes de abrir, para que tampoco se cuele uno por ahí.
 - Si el juego se cae al poco de abrirse, se reabre sin Sodium y, si vuelve a caerse, sin ningún mod. Tras dos caídas seguidas, Sodium no se vuelve a intentar hasta que salga otra versión (`sodium-falla.txt`) o hasta que se apague y se encienda «Usar Sodium».

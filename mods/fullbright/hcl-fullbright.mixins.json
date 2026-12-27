@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "hcl.fullbright.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": { "defaultRequire": 0 },
+  "client": ["LightmapMixin", "OptionsMixin", "KeysMixin"]
+}
