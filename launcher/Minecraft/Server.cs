@@ -110,11 +110,13 @@ partial class ServerHost
                     if (r.played == 0 && r.players.Count == 0) runs.all = runs.all.Take(runs.all.Count - 1).ToList(); // no llegó a crearse
                     else r.over = true;
                 // Si ya hay uno hecho y sin estrenar, es ese.
-                string ready = made ? null : Prepared(game.Id, runs.next.seed);
+                string readySeed = "";
+                string ready = made ? null : Prepared(game.Id, runs.next.seed, runs.next.filtered, out readySeed);
                 if (ready != null) { Paths.WorldName = ready; Used(); }
                 // Un mundo de antes de que hubiera historial: solo se sabe hasta dónde llegaron, por los avances que tiene guardados.
                 r = made ? new Run { start = WorldStart, step = Challenge.StepOf(PlayerFiles(Paths.World, "*").Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "advancements")) }
                     : new Run { start = NewFolder(Paths.World), rules = runs.next.Clone() };
+                if (ready != null && r.rules.seed == "" && readySeed != "") r.rules.seed = readySeed;
                 r.n = PastWorlds + 1; r.version = game.Id;
                 runs.all = runs.all.Concat(new[] { r }).ToList();
             }
@@ -190,7 +192,8 @@ partial class ServerHost
     /// Mundos que quedaron sin archivar porque el launcher se cerró de golpe en pleno cambio.
     void ArchiveStrays()
     {
-        string keep = Prepared(game.Id, runs.next.seed);
+        string keepSeed;
+        string keep = Prepared(game.Id, runs.next.seed, runs.next.filtered, out keepSeed);
         foreach (string d in Directory.GetDirectories(Paths.Server))
             if (Regex.IsMatch(Path.GetFileName(d), @"^world(-\d{8}-\d{6})?$") && Path.GetFileName(d) != Paths.WorldName && Path.GetFileName(d) != keep)
                 try
@@ -413,7 +416,8 @@ partial class ServerHost
             Log("TEST a la vez: " + both + " forzado: " + force);
             if (force != null) both = force == "1";
 #endif
-            string world = ahead != null ? ahead.World : (both ? Prepared(game.Id, runs.next.seed) : null) ?? NewName();
+            string readySeed;
+            string world = ahead != null ? ahead.World : (both ? Prepared(game.Id, runs.next.seed, runs.next.filtered, out readySeed) : null) ?? NewName();
             Task<Box> boot = ahead != null ? ahead.Boot : fabric != null && both ? Task.Run(() => Run(fabric, world)) : null;
 
             if (old.Replay)
@@ -533,6 +537,17 @@ partial class ServerHost
         reto.Died += n => Died(n);
         reto.Lost += n => { if (box == cur) Lost(n); };
         reto.Won += () => Won();
+        if ((!main || !HasWorld) && run.rules.seed == "" && run.rules.filtered && Game.HasFilteredSeeds(game.Id))
+        {
+            Log("Buscando una semilla filtrada (MCSR)…");
+            Seeds.Pick pick = Seeds.Find(game, Log, ahead != null);
+            if (pick != null)
+            {
+                run.rules.seed = pick.Seed;
+                if (ahead != null) ahead.Seed = pick.Seed;
+                if (main) SaveRuns();
+            }
+        }
         WriteProperties(box.Port, world, main && HasWorld ? null : run.rules.seed);
         File.Delete(LogFile(world));
         File.WriteAllText(LogConfig, LogXml);

@@ -1,5 +1,5 @@
-﻿# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar) y los del juego (speedrun.jar y fullbright.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
-# replay usa clases de Minecraft: compila contra la versión indicada. sharedlife, speedrun y fullbright, contra la más antigua en la que funcionan.
+﻿# Recompila los mods del servidor (tabheads.jar, replay.jar y sharedlife.jar), los del juego (speedrun.jar y fullbright.jar) y el buscador de semillas (seedfilter.jar). Solo hace falta si se cambian; necesita un JDK 25 o posterior.
+# replay y seedfilter usan clases de Minecraft: compilan contra la versión indicada. sharedlife, speedrun y fullbright, contra la más antigua en la que funcionan.
 param([string]$Minecraft = '26.4.1')
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
@@ -37,7 +37,7 @@ function Use-Client($version) {
     Move-Item "$tmp\client.jar.tmp" "$tmp\client.jar"
 }
 $jar = (Get-ChildItem 'C:\Program Files\Java\*\bin\jar.exe' | Sort-Object { [int]($_.FullName -replace '.*jdk-(\d+).*', '$1' -replace '\D.*', '0') } | Select-Object -Last 1).FullName
-foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun', 'fullbright') {
+foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun', 'fullbright', 'seedfilter') {
     $version = if ($mod -in 'sharedlife', 'speedrun', 'fullbright') { '26.1' } else { $Minecraft }
     Use-Minecraft $version
     $cp = "$lib\*"
@@ -48,7 +48,7 @@ foreach ($mod in 'tabheads', 'replay', 'sharedlife', 'speedrun', 'fullbright') {
     $src = Get-ChildItem -Recurse "$PSScriptRoot\$mod" -Filter *.java | ForEach-Object FullName
     & (Join-Path (Split-Path $jar) 'javac.exe') --release 25 -proc:none -nowarn -encoding UTF-8 -cp $cp -d $out $src
     if ($LASTEXITCODE) { throw "No ha compilado $mod" }
-    Copy-Item "$PSScriptRoot\$mod\*.json" $out
+    Get-Item "$PSScriptRoot\$mod\*.json" -ErrorAction SilentlyContinue | Copy-Item -Destination $out
     & $jar --create --file "$PSScriptRoot\$mod.jar" --no-manifest -C $out .
     if ($LASTEXITCODE) { throw "No se ha creado $mod.jar" }
 }

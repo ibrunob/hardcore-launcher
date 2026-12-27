@@ -100,22 +100,25 @@ class RulesDialog : Dialog
 {
     readonly HeartPicker lives = new HeartPicker { AccessibleName = "Vidas del equipo" };
     readonly Toggle shared = new Toggle("Vida compartida") { Far = true, Font = Theme.Strong };
+    readonly Toggle filtered = new Toggle("Semillas filtradas (MCSR)") { Far = true, Font = Theme.Strong };
     readonly Field seed = new Field("Al azar");
     readonly ToolTip tip = new ToolTip();
-    public Rules Value { get { return new Rules { lives = lives.Value, shared = shared.Checked, seed = seed.Box.Text }.Clean(); } }
+    public Rules Value { get { return new Rules { lives = lives.Value, shared = shared.Checked, filtered = filtered.Checked, seed = seed.Box.Text }.Clean(); } }
 
-    /// world: ya hay un mundo, y aceptar es dejarlo por otro. canShare: la versión con la que se va a jugar admite la vida compartida.
-    public RulesDialog(Rules now, bool world, bool running, bool canShare)
+    /// world: ya hay un mundo, y aceptar es dejarlo por otro. canShare: la versión con la que se va a jugar admite la vida compartida. canFilter: admite el buscador de semillas filtradas.
+    public RulesDialog(Rules now, bool world, bool running, bool canShare, bool canFilter = true)
         : base(world ? "¿Empezar otro mundo?" : "Reglas del mundo", world ? (running ? "Se para el servidor y sale todo el mundo. " : "") + "El actual se guarda en «mundos_anteriores»." : "",
-            world ? "Empezar otro" : "Guardar", world ? "Seguir en este" : "Cancelar", 146)
+            world ? "Empezar otro" : "Guardar", world ? "Seguir en este" : "Cancelar", 192)
     {
-        lives.Value = now.lives; shared.Checked = now.shared && canShare; seed.Box.Text = now.seed;
+        lives.Value = now.lives; shared.Checked = now.shared && canShare; filtered.Checked = now.filtered && canFilter; seed.Box.Text = now.seed;
         if (!canShare) { shared.Text = "Vida compartida (desde la 26.1)"; shared.Enabled = false; }
+        if (!canFilter) { filtered.Text = "Semillas filtradas (desde la 26.4)"; filtered.Enabled = false; }
         int y = bottom + 14;
         Caption("Vidas del equipo", y); lives.SetBounds(269, y + 2, 160, 36);
         shared.SetBounds(24, y + 46, 400, 40);
-        Caption("Semilla", y + 92); seed.SetBounds(224, y + 94, 200, 36);
-        Controls.Add(lives); Controls.Add(shared); Controls.Add(seed);
+        filtered.SetBounds(24, y + 92, 400, 40);
+        Caption("Semilla", y + 138); seed.SetBounds(224, y + 140, 200, 36);
+        Controls.Add(lives); Controls.Add(shared); Controls.Add(filtered); Controls.Add(seed);
         seed.Box.MaxLength = 40; seed.Box.AccessibleName = "Semilla";
         // Lo que no vale en una semilla no llega a escribirse.
         seed.Box.TextChanged += (s, e) =>
@@ -125,9 +128,10 @@ class RulesDialog : Dialog
         };
         tip.SetToolTip(lives, "Muertes que aguantáis entre todos antes de perder el mundo");
         tip.SetToolTip(shared, "El daño que recibe uno lo recibís todos");
+        tip.SetToolTip(filtered, "Si la semilla está vacía, busca una con aldea, portal en ruinas, bastión y fortaleza cerca");
         tip.SetToolTip(seed.Box, "Se repite en cada intento");
         Theme.Fit(this);
-        lives.TabIndex = 0; shared.TabIndex = 1; seed.TabIndex = 2; ok.TabIndex = 3; no.TabIndex = 4; ActiveControl = lives;
+        lives.TabIndex = 0; shared.TabIndex = 1; filtered.TabIndex = 2; seed.TabIndex = 3; ok.TabIndex = 4; no.TabIndex = 5; ActiveControl = lives;
         if (world) AcceptButton = null; // que un Intro en la semilla no se lleve el mundo por delante
     }
     void Caption(string text, int y) { Controls.Add(new Label { Text = text, Font = Theme.Strong, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, y, 190, 40) }); }

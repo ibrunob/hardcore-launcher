@@ -10,9 +10,10 @@ class Rules
 {
     public int lives = 1;     // muertes que aguanta el equipo antes de perder el intento
     public bool shared;       // todos comparten la misma barra de vida
+    public bool filtered = true; // si la semilla está vacía, busca una al estilo MCSR
     public string seed = "";  // semilla; vacía es al azar
 
-    public Rules Clone() { return new Rules { lives = lives, shared = shared, seed = seed }; }
+    public Rules Clone() { return new Rules { lives = lives, shared = shared, filtered = filtered, seed = seed }; }
     /// Puede venir de otro PC o de un archivo tocado a mano.
     public Rules Clean()
     {

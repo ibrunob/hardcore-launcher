@@ -14,7 +14,7 @@ partial class ServerHost
 {
     class Spare
     {
-        public string World, Seed; public bool Shared;
+        public string World, Seed, WantedSeed; public bool Shared, Filtered;
         public Task<Box> Boot; public volatile Box Box;
         public volatile bool Done, Taken, Dropped; // el terreno está hecho y guardado; ya no hay que tocarlo; es para tirarlo
     }
@@ -50,14 +50,14 @@ partial class ServerHost
             lock (sparing)
             {
                 if (stopping || resetting || spare != null) return;
-                Rules next = runs.next; string world = Prepared(game.Id, next.seed);
-                s = spare = new Spare { World = world ?? NewName(), Seed = next.seed, Shared = next.shared, Done = world != null };
+                Rules next = runs.next; string readySeed; string world = Prepared(game.Id, next.seed, next.filtered, out readySeed);
+                s = spare = new Spare { World = world ?? NewName(), Seed = world != null ? readySeed : next.seed, WantedSeed = next.seed, Shared = next.shared, Filtered = next.filtered, Done = world != null };
             }
             s.Boot = Task.Run(() => Run(fabric, s.World, s));
             s.Boot.ContinueWith(t => { if (t.Exception == null) Faults.Shield("al preparar el mundo siguiente", () => Generate(s)); });
             return;
         }
-        if (!Suits(s)) { if (s.Seed != runs.next.seed) s.Done = false; DropSpare(); return; } // han cambiado las reglas del próximo mundo
+        if (!Suits(s)) { if (s.WantedSeed != runs.next.seed || s.Filtered != runs.next.filtered) s.Done = false; DropSpare(); return; } // han cambiado las reglas del próximo mundo
         bool dead = s.Boot != null && (s.Boot.IsFaulted || (s.Boot.IsCompleted && !s.Box.Alive));
         tight = Native.Room(250, 0) ? 0 : tight + 1;
         bool empty = !Native.Room(0, 1000);
@@ -69,7 +69,7 @@ partial class ServerHost
     }
 
     static string NewName() { return "world-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"); }
-    static bool Suits(Spare s) { Rules next = runs.next; return s.Seed == next.seed && s.Shared == next.shared; }
+    static bool Suits(Spare s) { Rules next = runs.next; return s.WantedSeed == next.seed && s.Shared == next.shared && s.Filtered == next.filtered; }
 
     /// Crea el terreno que se ve al entrar, a trocitos y sin prisa, y lo guarda. Si alguien muere a medias, sigue mientras se ve la repetición.
     void Generate(Spare s)
@@ -90,7 +90,7 @@ partial class ServerHost
                 {
                     if (s.Taken) return;
                     s.Done = true;
-                    Disk.Save(NextFile, Json.Write(new { world = s.World, version = game.Id, seed = s.Seed }));
+                    Disk.Save(NextFile, Json.Write(new { world = s.World, version = game.Id, seed = s.Seed, filtered = s.Filtered && s.WantedSeed == "" }));
                 }
             }
             if (spare != s) return; // ya se está pasando a él
@@ -127,10 +127,22 @@ partial class ServerHost
     /// Su carpeta, si sirve para esa versión y esa semilla; si no, null.
     public static string Prepared(string version, string seed)
     {
+        string ignored;
+        return Prepared(version, seed, false, out ignored);
+    }
+    /// Igual que Prepared, pero además admite un mundo ya generado con semilla filtrada (MCSR) cuando no se pide una semilla fija.
+    public static string Prepared(string version, string seed, bool filtered, out string actualSeed)
+    {
+        actualSeed = "";
         object o = Disk.Load(NextFile, t => Json.Parse(t));
         string world = o == null ? null : o.Str("world");
-        return world != null && Regex.IsMatch(world, @"\Aworld-\d{8}-\d{6}\z") && world != Paths.WorldName && o.Str("version") == version && (o.Str("seed") ?? "") == seed
-            && File.Exists(Path.Combine(Paths.Server, world, "level.dat")) ? world : null;
+        if (world == null || !Regex.IsMatch(world, @"\Aworld-\d{8}-\d{6}\z") || world == Paths.WorldName || o.Str("version") != version) return null;
+        string saved = o.Str("seed") ?? "";
+        bool wasFiltered = o.Str("filtered") == "True";
+        bool match = filtered && seed == "" ? wasFiltered && saved != "" : saved == seed;
+        if (!match || !File.Exists(Path.Combine(Paths.Server, world, "level.dat"))) return null;
+        actualSeed = saved;
+        return world;
     }
     static void Used() { foreach (string f in Disk.Parts(NextFile).Where(File.Exists)) File.Delete(f); }
 
@@ -160,7 +172,9 @@ partial class ServerHost
         lock (Runs.Gate)
         {
             Run r = box.Challenge.Run;
+            string picked = r.rules.seed;
             r.start = NewFolder(dir); r.n = PastWorlds + 2; r.rules = runs.next.Clone(); r.version = game.Id;
+            if (r.rules.seed == "" && picked != "") r.rules.seed = picked;
         }
         Send(box, "forceload remove all");
         Send(box, "tick unfreeze");

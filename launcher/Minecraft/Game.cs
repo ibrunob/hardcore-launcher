@@ -53,6 +53,8 @@ class Game
     public static bool HasTimer(string id) { return Number(id) >= new Version(26, 1); }
     /// El de fullbright, que va en el juego de cada uno.
     public static bool HasFullbright(string id) { return Number(id) >= new Version(26, 1); }
+    /// El buscador de semillas filtradas (MCSR), escrito para la 26.4.
+    public static bool HasFilteredSeeds(string id) { return Number(id) >= new Version(26, 4); }
 
     /// La última versión descargada con servidor incluido. Null si no hay ninguna.
     public static string InstalledId()

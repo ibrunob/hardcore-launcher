@@ -551,6 +551,7 @@ partial class MainForm
 
     /// La última siempre admite la vida compartida; una elegida, según cuál.
     bool CanShare { get { return cfg.version == "" || Game.HasShared(cfg.version); } }
+    bool CanFilter { get { return cfg.version == "" || Game.HasFilteredSeeds(cfg.version); } }
     /// La apaga si con la versión elegida no se puede. True si estaba puesta.
     bool DropShared()
     {
@@ -716,7 +717,7 @@ partial class MainForm
     async Task NewWorld()
     {
         bool world = ServerHost.HasWorld;
-        using (var d = new RulesDialog(server.Runs.next, world, server.Running, CanShare))
+        using (var d = new RulesDialog(server.Runs.next, world, server.Running, CanShare, CanFilter))
         {
             if (d.ShowDialog(this) != DialogResult.OK) return;
             server.Runs.next = d.Value; server.SaveRuns();

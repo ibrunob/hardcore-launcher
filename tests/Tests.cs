@@ -108,6 +108,26 @@ static class Tests
         Same("sin apuntar", null, ServerHost.Prepared("26.4.1", "abc")); Directory.Delete(dir, true);
     }
 
+    static void T_SemillasFiltradas()
+    {
+        var p = Seeds.Parse("[20:42:29] [main/INFO]: [STDOUT]: OK -1846046818173500294 minecraft:savanna 40 104 111 56 72 91 minecraft:nether_wastes 72 136 140 -88 56 102");
+        Check("lee la salida", p != null && p.Seed == "-1846046818173500294");
+        Check("resumen en español", p != null && p.Summary.Contains("aldea sabana") && p.Summary.Contains("bastión yermo") && p.Summary.Contains("fortaleza"));
+        Same("basura", null, Seeds.Parse("FAIL\nno es una semilla"));
+        Same("número imposible", null, Seeds.Parse("OK 99999999999999999999999 minecraft:plains 0 0 0 0 0 0 minecraft:nether_wastes 0 0 0 0 0 0"));
+
+        string dir = Path.Combine(Paths.Server, "world-20260106-000000"); Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "level.dat"), "x");
+        Disk.Save(ServerHost.NextFile, Json.Write(new { world = "world-20260106-000000", version = "26.4.1", seed = "123456", filtered = true }));
+        string saved;
+        Same("reutiliza el mundo filtrado", "world-20260106-000000", ServerHost.Prepared("26.4.1", "", true, out saved));
+        Same("conserva la semilla", "123456", saved);
+        Same("no vale si se pide otra fija", null, ServerHost.Prepared("26.4.1", "999", true, out saved));
+        Same("no vale si se desactiva el filtro", null, ServerHost.Prepared("26.4.1", "", false, out saved));
+        foreach (string f in Disk.Parts(ServerHost.NextFile)) File.Delete(f);
+        Directory.Delete(dir, true);
+    }
+
     static void T_Muertes()
     {
         string line = "[10:00:00] [Server thread/INFO]: Ana has 1 [\u2620 Muertes]"; int died = 0;

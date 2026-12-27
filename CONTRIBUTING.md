@@ -42,7 +42,7 @@ Para probar sin tocar tus mundos, mira [Pruebas](#pruebas).
 | `launcher/Party` | La partida entre varios PC: copias del mundo y relevo de host |
 | `launcher/UI` | La ventana |
 | `tests` | Las pruebas |
-| `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor, y el cronómetro (`speedrun`) y `fullbright`, que van en el juego de cada uno |
+| `mods` | Mods propios: repeticiones, cabezas del Tab y vida compartida, que van en el servidor; el cronómetro (`speedrun`) y `fullbright`, que van en el juego de cada uno; y el buscador de semillas (`seedfilter`) |
 
 Los datos de juego van en `%LOCALAPPDATA%\HardcoreLauncher`, fuera de OneDrive a propósito: sincronizar un mundo abierto lo puede estropear.
 

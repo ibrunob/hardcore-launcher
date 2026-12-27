@@ -120,7 +120,8 @@ Al crear un mundo (botón **«Empezar otro mundo»** o **«Reglas»**, dentro de
 | --- | --- |
 | **Vidas del equipo** | De 1 a 5. Mientras queden vidas, quien muere pulsa «Observar mundo» y vuelve a la partida. Con la última se acaba el intento. |
 | **Vida compartida** | Todos tenéis la misma barra de vida: el daño y las curaciones de uno los notan todos. Necesita Minecraft 26.1 o posterior. |
-| **Semilla** | Vacía es un mundo al azar. Si escribes una, se repite en cada intento. |
+| **Semillas filtradas (MCSR)** | Si «Semilla» está vacía, busca mundos con aldea, portal en ruinas, bastión y fortaleza cerca. Necesita Minecraft 26.4 o posterior. |
+| **Semilla** | Vacía es un mundo al azar (o filtrado si está activado). Si escribes una, se repite en cada intento. |
 
 En **«Versión»** eliges con qué versión de Minecraft se juega. El mundo nuevo que se cree al morir alguien usará estas mismas reglas.
 
