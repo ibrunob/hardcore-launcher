@@ -107,7 +107,16 @@ Lo que no se puede perder (la configuración, el historial, las muertes, cuál e
 
 `test.ps1` pasa en unos segundos las de `tests/Tests.cs`, sin Minecraft ni internet. GitHub también las pasa en cada pull request, y `release.ps1` no publica si falla alguna. Si arreglas un fallo, añade una que lo pille.
 
-Para probar con Minecraft de verdad:
+Para comprobar las cinco salidas del filtro y el rechazo de una aldea sin herrero, usa un JDK 25 o posterior y las librerías de Minecraft 26.4.1 que prepara `mods\build-mods.ps1`. Desde la raíz del proyecto ejecuta
+
+```powershell
+$cp = "mods\seedfilter.jar;$env:TEMP\hcl-mods-26.4.1\lib\*"
+$out = "$env:TEMP\hcl-mods-26.4.1\tests"
+javac --release 25 -proc:none -encoding UTF-8 -cp $cp -d $out tests\SeedFilterTest.java
+java -Xmx512M -cp "$out;$cp" hcl.seedfilter.SeedFilterTest
+```
+
+### Probar el launcher con Minecraft
 
 `build.ps1 -Define TEST -Out prueba.exe` compila una versión que guarda todo en la carpeta de `HCL_HOME`, así que se pueden abrir varias a la vez en el mismo PC. Se maneja escribiendo órdenes en `cmd.txt` dentro de esa carpeta: las que empiezan por `@` son del launcher (`@stop`, `@cut`, `@free 500` para fingir que falta memoria, `@snap captura.png`; ver `MainForm.Test.cs`) y el resto van a la consola del servidor. Con `HCL_HIDDEN=1` la ventana queda fuera de la pantalla, y con `HCL_NOGAME=1` no se abre el juego. `HCL_HOME` tiene que ser una ruta corta: Windows no pasa de 260 letras.
 

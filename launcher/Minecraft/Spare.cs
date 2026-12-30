@@ -90,7 +90,7 @@ partial class ServerHost
                 {
                     if (s.Taken) return;
                     s.Done = true;
-                    Disk.Save(NextFile, Json.Write(new { world = s.World, version = game.Id, seed = s.Seed, filtered = s.Filtered && s.WantedSeed == "" }));
+                    Disk.Save(NextFile, Json.Write(new { world = s.World, version = game.Id, seed = s.Seed, filtered = s.Filtered && s.WantedSeed == "" && s.Seed != "", filterVersion = FilterVersion }));
                 }
             }
             if (spare != s) return; // ya se está pasando a él
@@ -124,6 +124,7 @@ partial class ServerHost
 
     // Cuál es el mundo que ya está hecho y sin estrenar.
     public static string NextFile { get { return Path.Combine(Paths.Server, "proximo.json"); } }
+    const int FilterVersion = 2; // Las reservas anteriores solo comprobaban el bioma de la aldea.
     /// Su carpeta, si sirve para esa versión y esa semilla; si no, null.
     public static string Prepared(string version, string seed)
     {
@@ -138,7 +139,7 @@ partial class ServerHost
         string world = o == null ? null : o.Str("world");
         if (world == null || !Regex.IsMatch(world, @"\Aworld-\d{8}-\d{6}\z") || world == Paths.WorldName || o.Str("version") != version) return null;
         string saved = o.Str("seed") ?? "";
-        bool wasFiltered = o.Str("filtered") == "True";
+        bool wasFiltered = o.Str("filtered") == "True" && o.Str("filterVersion") == FilterVersion.ToString();
         bool match = filtered && seed == "" ? wasFiltered && saved != "" : saved == seed;
         if (!match || !File.Exists(Path.Combine(Paths.Server, world, "level.dat"))) return null;
         actualSeed = saved;

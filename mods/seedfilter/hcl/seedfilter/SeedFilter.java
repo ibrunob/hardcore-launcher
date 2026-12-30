@@ -1,177 +1,258 @@
 package hcl.seedfilter;
 
-import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.data.registries.VanillaRegistries;
+import net.minecraft.resources.RegistryDataLoader;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.Climate;
+import net.minecraft.server.RegistryLayer;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.ServerPacksSource;
+import net.minecraft.server.packs.resources.MultiPackResourceManager;
+import net.minecraft.tags.TagLoader;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
-import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
-import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.TemplateStructurePiece;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.structures.RuinedPortalPiece.VerticalPlacement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.world.level.storage.LevelStorageSource;
 
-/**
- * Busca una semilla al estilo MCSR (Filtered Seed Glitchless) comprobando biomas reales de Minecraft sin crear chunks:
- * - Aldea cerca del spawn (0, 0) en bioma válido y spawn en tierra.
- * - Portal en ruinas cerca de la aldea.
- * - Bastión (no basalt_deltas) y fortaleza cerca de la entrada equivalente en el Nether, y próximos entre sí.
- */
+/** Filtro local. Calcula los inicios y las piezas de estructuras de vanilla sin generar el mundo entero. */
 public final class SeedFilter {
-    private static final Set<String> VILLAGE_BIOMES = Set.of(
-        "minecraft:plains", "minecraft:meadow", "minecraft:desert",
-        "minecraft:savanna", "minecraft:snowy_plains", "minecraft:taiga"
-    );
-    private static final Set<String> BASTION_BIOMES = Set.of(
-        "minecraft:crimson_forest", "minecraft:nether_wastes",
-        "minecraft:soul_sand_valley", "minecraft:warped_forest"
-    );
+    enum Route {
+        VILLAGE(BuiltinStructureSets.VILLAGES, 112),
+        PORTAL(BuiltinStructureSets.RUINED_PORTALS, 80),
+        SHIPWRECK(BuiltinStructureSets.SHIPWRECKS, 64),
+        TEMPLE(BuiltinStructureSets.DESERT_PYRAMIDS, 80),
+        TREASURE(BuiltinStructureSets.BURIED_TREASURES, 48);
 
-    // Constantes exactas de LegacyRandomSource y data/minecraft/worldgen/structure_set/*.json.
-    private static final long MULT = 0x5DEECE66DL, ADD = 0xBL, MASK = (1L << 48) - 1;
-    private static final long REGION_X = 341873128712L, REGION_Z = 132897987541L;
-    private static final int VILLAGE_SPACING = 34, VILLAGE_SEP = 8, VILLAGE_SALT = 10387312;
-    private static final int PORTAL_SPACING = 40, PORTAL_SEP = 15, PORTAL_SALT = 34222645;
-    private static final int NETHER_SPACING = 27, NETHER_SEP = 4, NETHER_SALT = 30084232;
+        final ResourceKey<StructureSet> key;
+        final int radius;
 
-    private static final int MAX_VILLAGE = 144, MAX_PORTAL = 224, MAX_BASTION = 144, MAX_FORT = 160, MAX_BF_DIST = 200;
-    private static final long MAX_TRIES = 20_000_000L;
+        Route(ResourceKey<StructureSet> key, int radius) {
+            this.key = key;
+            this.radius = radius;
+        }
+    }
 
-    private SeedFilter() { }
+    private final RegistryAccess registries;
+    private final StructureTemplateManager templates;
+    private final NoiseBasedChunkGenerator overworld, nether;
+    private final StructureSet complexes, villages;
 
-    public static void main(String[] args) {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        HolderLookup.Provider lookup = VanillaRegistries.createWorldLookup();
-        HolderLookup.RegistryLookup<NormalNoise> noises = lookup.lookupOrThrow(Registries.NOISE);
-        HolderLookup.RegistryLookup<NoiseGeneratorSettings> settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS);
-        HolderLookup.RegistryLookup<MultiNoiseBiomeSourceParameterList> presets = lookup.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+    private SeedFilter(RegistryAccess registries, StructureTemplateManager templates) {
+        this.registries = registries;
+        this.templates = templates;
+        var settings = registries.lookupOrThrow(Registries.NOISE_SETTINGS);
+        var presets = registries.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+        overworld = new NoiseBasedChunkGenerator(
+            MultiNoiseBiomeSource.createFromPreset(presets.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)),
+            settings.getOrThrow(NoiseGeneratorSettings.OVERWORLD));
+        nether = new NoiseBasedChunkGenerator(
+            MultiNoiseBiomeSource.createFromPreset(presets.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER)),
+            settings.getOrThrow(NoiseGeneratorSettings.NETHER));
+        var sets = registries.lookupOrThrow(Registries.STRUCTURE_SET);
+        complexes = sets.getValueOrThrow(BuiltinStructureSets.NETHER_COMPLEXES);
+        villages = sets.getValueOrThrow(BuiltinStructureSets.VILLAGES);
+    }
 
-        NoiseGeneratorSettings owSet = settings.getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-        NoiseGeneratorSettings neSet = settings.getOrThrow(NoiseGeneratorSettings.NETHER).value();
-        MultiNoiseBiomeSource owSrc = MultiNoiseBiomeSource.createFromList(presets.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD).value().parameters());
-        MultiNoiseBiomeSource neSrc = MultiNoiseBiomeSource.createFromList(presets.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER).value().parameters());
-
-        ThreadLocalRandom rng = ThreadLocalRandom.current();
-        for (long tried = 0; tried < MAX_TRIES; tried++) {
-            long seed = rng.nextLong();
-            if (seed == 0L) continue;
-
-            // 1. Aldea más cercana a (0, 0).
-            int[] v = closest(seed, 0, 0, -1, 0, VILLAGE_SPACING, VILLAGE_SEP, VILLAGE_SALT);
-            int vx = v[0] * 16 + 8, vz = v[1] * 16 + 8;
-            int vd2 = vx * vx + vz * vz;
-            if (vd2 > MAX_VILLAGE * MAX_VILLAGE) continue;
-
-            // 2. Portal en ruinas cercano a (0, 0) y a la aldea.
-            int[] rp = closest(seed, 0, 0, -1, 0, PORTAL_SPACING, PORTAL_SEP, PORTAL_SALT);
-            int rpx = rp[0] * 16 + 8, rpz = rp[1] * 16 + 8;
-            int rpd2 = rpx * rpx + rpz * rpz;
-            if (rpd2 > MAX_PORTAL * MAX_PORTAL) continue;
-            if (sq(rpx - vx, rpz - vz) > MAX_PORTAL * MAX_PORTAL) continue;
-
-            // 3. Bastión y fortaleza cerca de las coordenadas del Nether equivalentes a la aldea.
-            int nx = vx >> 3, nz = vz >> 3;
-            int rx0 = Math.floorDiv(nx >> 4, NETHER_SPACING), rz0 = Math.floorDiv(nz >> 4, NETHER_SPACING);
-            int bx = 0, bz = 0, bd2 = Integer.MAX_VALUE;
-            int fx = 0, fz = 0, fd2 = Integer.MAX_VALUE;
-            for (int rx = rx0 - 1; rx <= rx0 + 1; rx++) {
-                for (int rz = rz0 - 1; rz <= rz0 + 1; rz++) {
-                    int[] c = structureChunk(seed, rx, rz, NETHER_SPACING, NETHER_SEP, NETHER_SALT);
-                    int x = c[0] * 16 + 8, z = c[1] * 16 + 8;
-                    int d2 = sq(x - nx, z - nz);
-                    if (isBastion(seed, c[0], c[1])) {
-                        if (d2 < bd2) { bd2 = d2; bx = x; bz = z; }
-                    } else {
-                        if (d2 < fd2) { fd2 = d2; fx = x; fz = z; }
-                    }
+    public static void main(String[] args) throws Exception {
+        withGenerator(filter -> {
+            // Se sortea una sola vez. Así los portales, más fáciles de encontrar, no desplazan a las aldeas.
+            var rng = ThreadLocalRandom.current();
+            Route[] routes = Route.values();
+            Route route = routes[rng.nextInt(routes.length)];
+            for (int tried = 0; tried < 20_000_000; tried++) {
+                String result = filter.check(route, rng.nextLong());
+                if (result != null) {
+                    System.out.println(result);
+                    return;
                 }
             }
-            if (bd2 > MAX_BASTION * MAX_BASTION || fd2 > MAX_FORT * MAX_FORT) continue;
-            if (sq(bx - fx, bz - fz) > MAX_BF_DIST * MAX_BF_DIST) continue;
+            System.out.println("FAIL");
+        });
+    }
 
-            // 4. Verificación real de biomas (sin crear chunks).
-            Climate.Sampler owSmp = RandomState.createForTesting(noises, seed, owSet).createClimateSampler(SamplerContext.EMPTY_UNCACHED);
-            String spawnBiome = biome(owSrc, owSmp, 0, 64, 0);
-            if (spawnBiome.contains("ocean") || spawnBiome.contains("river")) continue;
-            String villageBiome = biome(owSrc, owSmp, vx, 64, vz);
-            if (!VILLAGE_BIOMES.contains(villageBiome)) villageBiome = biome(owSrc, owSmp, vx, 80, vz);
-            if (!VILLAGE_BIOMES.contains(villageBiome)) villageBiome = biome(owSrc, owSmp, vx, 96, vz);
-            if (!VILLAGE_BIOMES.contains(villageBiome)) continue;
-
-            Climate.Sampler neSmp = RandomState.createForTesting(noises, seed, neSet).createClimateSampler(SamplerContext.EMPTY_UNCACHED);
-            String bastionBiome = biome(neSrc, neSmp, bx, 33, bz);
-            if (!BASTION_BIOMES.contains(bastionBiome)) continue;
-
-            System.out.printf("OK %d %s %d %d %d %d %d %d %s %d %d %d %d %d %d%n",
-                seed, villageBiome, vx, vz, (int) Math.round(Math.sqrt(vd2)),
-                rpx, rpz, (int) Math.round(Math.sqrt(rpd2)),
-                bastionBiome, bx, bz, (int) Math.round(Math.sqrt(bd2)),
-                fx, fz, (int) Math.round(Math.sqrt(fd2)));
-            System.out.flush();
-            return;
+    static void withGenerator(Consumer<SeedFilter> search) throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        Path scratch = Files.createTempDirectory("hcl-seed-");
+        try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
+             var storage = LevelStorageSource.createDefault(scratch).createAccess("templates")) {
+            // A diferencia del registro de pruebas, los datos del servidor incluyen las etiquetas de biomas.
+            var layers = RegistryLayer.createRegistryAccess();
+            var base = layers.getAccessForLoading(RegistryLayer.WORLD);
+            var tags = TagLoader.loadTagsForExistingRegistries(resources, base);
+            var world = RegistryDataLoader.load(resources, TagLoader.buildUpdatedLookups(base, tags),
+                RegistryDataLoader.WORLD_REGISTRIES, Runnable::run).join();
+            tags.forEach(tag -> tag.apply());
+            var registries = layers.replaceFrom(RegistryLayer.WORLD, world).compositeAccess();
+            var templates = new StructureTemplateManager(resources, storage, DataFixers.getDataFixer(), registries.lookupOrThrow(Registries.BLOCK));
+            search.accept(new SeedFilter(registries, templates));
+        } finally {
+            Files.deleteIfExists(scratch.resolve("templates/session.lock"));
+            Files.deleteIfExists(scratch.resolve("templates"));
+            Files.deleteIfExists(scratch);
         }
-        System.out.println("FAIL");
-        System.exit(1);
     }
 
-    private static int sq(int dx, int dz) { return dx * dx + dz * dz; }
-
-    private static int next(long[] s, int bits) {
-        s[0] = (s[0] * MULT + ADD) & MASK;
-        return (int) (s[0] >>> (48 - bits));
+    private record Point(int x, int z) {
+        Point(ChunkPos chunk) { this(chunk.getMiddleBlockX(), chunk.getMiddleBlockZ()); }
+        Point(BlockPos pos) { this(pos.getX(), pos.getZ()); }
+        int distance2(Point other) {
+            int dx = x - other.x, dz = z - other.z;
+            return dx * dx + dz * dz;
+        }
+        long distance(Point other) { return Math.round(Math.sqrt(distance2(other))); }
     }
 
-    private static int nextInt(long[] s, int bound) {
-        if ((bound & (bound - 1)) == 0) return (int) ((bound * (long) next(s, 31)) >> 31);
-        int bits, val;
-        do {
-            bits = next(s, 31);
-            val = bits % bound;
-        } while (bits - val + (bound - 1) < 0);
-        return val;
-    }
-
-    private static long nextLong(long[] s) {
-        return ((long) next(s, 32) << 32) + next(s, 32);
-    }
-
-    private static int[] structureChunk(long seed, int rx, int rz, int spacing, int separation, int salt) {
-        long[] r = {((rx * REGION_X + rz * REGION_Z + seed + salt) ^ MULT) & MASK};
-        int range = spacing - separation;
-        return new int[]{rx * spacing + nextInt(r, range), rz * spacing + nextInt(r, range)};
-    }
-
-    private static int[] closest(long seed, int tx, int tz, int minR, int maxR, int spacing, int separation, int salt) {
-        int[] best = null;
-        int bestD2 = Integer.MAX_VALUE;
-        for (int rx = minR; rx <= maxR; rx++) {
-            for (int rz = minR; rz <= maxR; rz++) {
-                int[] c = structureChunk(seed, rx, rz, spacing, separation, salt);
-                int d2 = sq(c[0] * 16 + 8 - tx, c[1] * 16 + 8 - tz);
-                if (d2 < bestD2) { bestD2 = d2; best = c; }
+    // Una posición posible por región. El tesoro tiene además una tirada de frecuencia por chunk.
+    private static List<ChunkPos> candidates(StructureSet set, long seed, Point center, int radius) {
+        var placement = (RandomSpreadStructurePlacement) set.placement();
+        int step = placement.spacing();
+        var result = new ArrayList<ChunkPos>();
+        for (int x = Math.floorDiv((center.x - radius) >> 4, step) * step; x <= (center.x + radius) >> 4; x += step) {
+            for (int z = Math.floorDiv((center.z - radius) >> 4, step) * step; z <= (center.z + radius) >> 4; z += step) {
+                ChunkPos chunk = placement.getPotentialStructureChunk(seed, x, z);
+                if (new Point(chunk).distance2(center) <= radius * radius
+                    && placement.applyAdditionalChunkRestrictions(chunk.x(), chunk.z(), seed)) result.add(chunk);
             }
         }
-        return best;
+        return result;
     }
 
-    // Estructura nether_complexes: fortress peso 2, bastion_remnant peso 3.
-    private static boolean isBastion(long seed, int cx, int cz) {
-        long[] r = {(seed ^ MULT) & MASK};
-        long a = nextLong(r), b = nextLong(r);
-        r[0] = ((((long) cx * a) ^ ((long) cz * b) ^ seed) ^ MULT) & MASK;
-        return nextInt(r, 5) >= 2;
+    private final class Dimension {
+        final NoiseBasedChunkGenerator generator;
+        final LevelHeightAccessor height;
+        final ChunkGeneratorStructureState state;
+
+        Dimension(NoiseBasedChunkGenerator generator, long seed, RandomState random) {
+            this.generator = generator;
+            height = LevelHeightAccessor.create(generator.getMinY(), generator.getGenDepth());
+            state = generator.createState(registries.lookupOrThrow(Registries.STRUCTURE_SET), random, seed);
+        }
+
+        StructureStart generate(StructureSet set, ChunkPos chunk) {
+            if (!set.placement().isStructureChunk(state, chunk.x(), chunk.z())) return null;
+            return set.tryGenerateStartInChunk(generator, registries, state, chunk, height, templates,
+                generator == overworld ? Level.OVERWORLD : Level.NETHER,
+                state.randomState().createClimateSampler(SamplerContext.EMPTY_UNCACHED));
+        }
     }
 
-    private static String biome(MultiNoiseBiomeSource src, Climate.Sampler smp, int bx, int by, int bz) {
-        Holder<Biome> h = src.getNoiseBiome(smp.sample(bx >> 2, by >> 2, bz >> 2));
-        return h.unwrapKey().map(k -> k.identifier().toString()).orElse("");
+    private boolean hasWeaponsmith(StructureStart village) {
+        for (var piece : village.getPieces()) {
+            if (!(piece instanceof PoolElementStructurePiece pool) || !(pool.getElement() instanceof SinglePoolElement house)) continue;
+            var id = house.getTemplateLocation();
+            if (!id.getPath().contains("/houses/") || id.getPath().contains("/zombie/")) continue;
+            var template = templates.getOrEmpty(id);
+            for (var chest : template.filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), Blocks.CHEST)) {
+                if (chest.nbt() != null && chest.nbt().getStringOr("LootTable", "").equals("minecraft:chests/village/village_weaponsmith")) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean suitable(Route route, StructureStart start) {
+        if (start == null) return false;
+        var first = start.getPieces().getFirst();
+        return switch (route) {
+            case VILLAGE -> hasWeaponsmith(start);
+            case PORTAL -> first.createTag(new StructurePieceSerializationContext(registries, templates))
+                .read("VerticalPlacement", VerticalPlacement.CODEC).orElse(null) == VerticalPlacement.ON_LAND_SURFACE;
+            case SHIPWRECK -> first instanceof TemplateStructurePiece ship
+                && ship.template().filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), Blocks.CHEST).size() >= 3;
+            case TEMPLE, TREASURE -> true;
+        };
+    }
+
+    private RandomState randomState(NoiseBasedChunkGenerator generator, long seed) {
+        return RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), seed, generator,
+            LevelHeightAccessor.create(generator.getMinY(), generator.getGenDepth()));
+    }
+
+    // Muestra barata antes de calcular el spawn. La decisión final la toma tryGenerateStartInChunk.
+    private boolean possibleBiome(StructureSet target, ChunkPos chunk, RandomState random) {
+        var sampler = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
+        var source = (MultiNoiseBiomeSource) overworld.getBiomeSource();
+        var biome = source.getNoiseBiome(sampler.sample(chunk.getMiddleBlockX() >> 2, 16, chunk.getMiddleBlockZ() >> 2));
+        return target.structures().stream().anyMatch(entry -> entry.structure().value().biomes().contains(biome));
+    }
+
+    String check(Route route, long seed) {
+        if (seed == 0) return null;
+        // Prefiltro barato alrededor del origen. Después se comprueban las distancias desde la salida elegida.
+        var origin = new Point(0, 0);
+        var nearby = candidates(complexes, seed, origin, 160);
+        if (nearby.size() < 2) return null;
+        if (nearby.size() == 2 && new Point(nearby.getFirst()).distance2(new Point(nearby.getLast())) > 200 * 200) return null;
+        var target = registries.lookupOrThrow(Registries.STRUCTURE_SET).getValueOrThrow(route.key);
+        var options = candidates(target, seed, origin, route.radius);
+        if (options.isEmpty()) return null;
+
+        var random = randomState(overworld, seed);
+        options.removeIf(chunk -> !possibleBiome(target, chunk, random));
+        if (options.isEmpty()) return null;
+        var ow = new Dimension(overworld, seed, random);
+        var spawn = new Point(ow.state.getDimensionOrigin());
+        options.removeIf(chunk -> new Point(chunk).distance2(spawn) > route.radius * route.radius);
+        if (options.isEmpty()) return null;
+        if (route != Route.VILLAGE && !candidates(villages, seed, spawn, 144).isEmpty()) return null;
+        if (overworld.getFirstFreeHeight(spawn.x, spawn.z, Heightmap.Types.OCEAN_FLOOR_WG, ow.height, random) < overworld.getSeaLevel()) return null;
+
+        for (var option : options) {
+            if (!suitable(route, ow.generate(target, option))) continue;
+            var place = new Point(option);
+            var entry = new Point(place.x >> 3, place.z >> 3);
+            var distances = checkNether(seed, nearby, entry);
+            if (distances != null) return "OK " + seed + " " + route + " " + place.distance(spawn) + " " + distances;
+        }
+        return null;
+    }
+
+    private String checkNether(long seed, List<ChunkPos> nearby, Point entry) {
+        var ne = new Dimension(nether, seed, randomState(nether, seed));
+        var structures = registries.lookupOrThrow(Registries.STRUCTURE);
+        Point bastion = null, fortress = null;
+        for (var chunk : nearby) {
+            var pos = new Point(chunk);
+            if (pos.distance2(entry) > 160 * 160) continue;
+            var start = ne.generate(complexes, chunk);
+            if (start == null) continue;
+            if (start.getStructure() == structures.getValueOrThrow(BuiltinStructures.BASTION_REMNANT)
+                && pos.distance2(entry) <= 144 * 144) bastion = pos;
+            if (start.getStructure() == structures.getValueOrThrow(BuiltinStructures.FORTRESS)) fortress = pos;
+            if (bastion != null && fortress != null && bastion.distance2(fortress) <= 200 * 200)
+                return bastion.distance(entry) + " " + fortress.distance(entry);
+        }
+        return null;
     }
 }

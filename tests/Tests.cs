@@ -110,16 +110,27 @@ static class Tests
 
     static void T_SemillasFiltradas()
     {
-        var p = Seeds.Parse("[20:42:29] [main/INFO]: [STDOUT]: OK -1846046818173500294 minecraft:savanna 40 104 111 56 72 91 minecraft:nether_wastes 72 136 140 -88 56 102");
+        var p = Seeds.Parse("[20:42:29] [main/INFO]: [STDOUT]: OK -1846046818173500294 VILLAGE 51 94 158\r\n");
         Check("lee la salida", p != null && p.Seed == "-1846046818173500294");
-        Check("resumen en español", p != null && p.Summary.Contains("aldea sabana") && p.Summary.Contains("bastión yermo") && p.Summary.Contains("fortaleza"));
+        Check("resumen en español", p != null && p.Summary.Contains("aldea con herrero") && p.Summary.Contains("51 bl.") && p.Summary.Contains("bastión a 94") && p.Summary.Contains("fortaleza a 158"));
+        foreach (var route in new Dictionary<string, string> { { "PORTAL", "portal en ruinas" }, { "SHIPWRECK", "naufragio" }, { "TEMPLE", "templo del desierto" }, { "TREASURE", "tesoro enterrado" } })
+        {
+            p = Seeds.Parse("OK 123 " + route.Key + " 36 113 107");
+            Check(route.Key, p != null && p.Summary.StartsWith(route.Value) && !p.Summary.Contains("aldea"));
+        }
         Same("basura", null, Seeds.Parse("FAIL\nno es una semilla"));
-        Same("número imposible", null, Seeds.Parse("OK 99999999999999999999999 minecraft:plains 0 0 0 0 0 0 minecraft:nether_wastes 0 0 0 0 0 0"));
+        Same("número imposible", null, Seeds.Parse("OK 99999999999999999999999 PORTAL 36 113 107"));
+        Same("tipo desconocido", null, Seeds.Parse("OK 123 UNKNOWN 36 113 107"));
+        Same("sin fortaleza", null, Seeds.Parse("OK 123 PORTAL 36 113"));
+        Same("filtro antiguo", null, Seeds.Parse("OK 123 minecraft:savanna 40 104 111 56 72 91 minecraft:nether_wastes 72 136 140 -88 56 102"));
 
         string dir = Path.Combine(Paths.Server, "world-20260106-000000"); Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "level.dat"), "x");
         Disk.Save(ServerHost.NextFile, Json.Write(new { world = "world-20260106-000000", version = "26.4.1", seed = "123456", filtered = true }));
         string saved;
+        Same("no reutiliza una aldea del filtro anterior", null, ServerHost.Prepared("26.4.1", "", true, out saved));
+        Same("semilla fija aunque cambie el filtro", "world-20260106-000000", ServerHost.Prepared("26.4.1", "123456", true, out saved));
+        Disk.Save(ServerHost.NextFile, Json.Write(new { world = "world-20260106-000000", version = "26.4.1", seed = "123456", filtered = true, filterVersion = 2 }));
         Same("reutiliza el mundo filtrado", "world-20260106-000000", ServerHost.Prepared("26.4.1", "", true, out saved));
         Same("conserva la semilla", "123456", saved);
         Same("no vale si se pide otra fija", null, ServerHost.Prepared("26.4.1", "999", true, out saved));

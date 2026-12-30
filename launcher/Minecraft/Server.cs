@@ -416,9 +416,9 @@ partial class ServerHost
             Log("TEST a la vez: " + both + " forzado: " + force);
             if (force != null) both = force == "1";
 #endif
-            string readySeed;
+            string readySeed = "";
             string world = ahead != null ? ahead.World : (both ? Prepared(game.Id, runs.next.seed, runs.next.filtered, out readySeed) : null) ?? NewName();
-            Task<Box> boot = ahead != null ? ahead.Boot : fabric != null && both ? Task.Run(() => Run(fabric, world)) : null;
+            Task<Box> boot = ahead != null ? ahead.Boot : fabric != null && both ? Task.Run(() => Run(fabric, world, null, readySeed)) : null;
 
             if (old.Replay)
             {
@@ -525,7 +525,7 @@ partial class ServerHost
     }
 
     /// Arranca un servidor y espera a que acepte jugadores. Con newWorld se crea ese mundo sin tocar el que está en uso; si además es el de reserva, sin prisa.
-    Box Run(string jar, string newWorld, Spare ahead = null)
+    Box Run(string jar, string newWorld, Spare ahead = null, string readySeed = "")
     {
         bool main = newWorld == null;
         var box = new Box { Port = Tunnel.FreePort() };
@@ -533,13 +533,16 @@ partial class ServerHost
         string world = newWorld ?? Paths.WorldName;
         // El de un mundo que se prepara aparte no entra en el historial hasta que se pasa a él; el anterior aún está sin archivar.
         Run run = main ? runs.Now() : new Run { n = PastWorlds + 2, version = game.Id, start = NewFolder(Path.Combine(Paths.Server, world)), rules = runs.next.Clone() };
+        // Al reabrir una reserva ya generada, el terreno y el historial deben conservar la misma semilla.
+        if (ahead != null) readySeed = ahead.Seed;
+        if (readySeed != "") run.rules.seed = readySeed;
         var reto = box.Challenge = new Challenge(run, game.Id, c => Send(box, c), SaveRuns);
         reto.Died += n => Died(n);
         reto.Lost += n => { if (box == cur) Lost(n); };
         reto.Won += () => Won();
         if ((!main || !HasWorld) && run.rules.seed == "" && run.rules.filtered && Game.HasFilteredSeeds(game.Id))
         {
-            Log("Buscando una semilla filtrada (MCSR)…");
+            Log("Buscando una semilla con el filtro local estilo MCSR…");
             Seeds.Pick pick = Seeds.Find(game, Log, ahead != null);
             if (pick != null)
             {

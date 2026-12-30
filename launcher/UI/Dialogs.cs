@@ -100,7 +100,7 @@ class RulesDialog : Dialog
 {
     readonly HeartPicker lives = new HeartPicker { AccessibleName = "Vidas del equipo" };
     readonly Toggle shared = new Toggle("Vida compartida") { Far = true, Font = Theme.Strong };
-    readonly Toggle filtered = new Toggle("Semillas filtradas (MCSR)") { Far = true, Font = Theme.Strong };
+    readonly Toggle filtered = new Toggle("Semillas filtradas (estilo MCSR)") { Far = true, Font = Theme.Strong };
     readonly Field seed = new Field("Al azar");
     readonly ToolTip tip = new ToolTip();
     public Rules Value { get { return new Rules { lives = lives.Value, shared = shared.Checked, filtered = filtered.Checked, seed = seed.Box.Text }.Clean(); } }
@@ -128,7 +128,7 @@ class RulesDialog : Dialog
         };
         tip.SetToolTip(lives, "Muertes que aguantáis entre todos antes de perder el mundo");
         tip.SetToolTip(shared, "El daño que recibe uno lo recibís todos");
-        tip.SetToolTip(filtered, "Si la semilla está vacía, busca una con aldea, portal en ruinas, bastión y fortaleza cerca");
+        tip.SetToolTip(filtered, "Con la semilla vacía, el filtro local sortea una salida cerca de una aldea con herrero,\nun portal en ruinas, un naufragio, un templo del desierto o un tesoro enterrado.\nTambién busca un bastión y una fortaleza en el Nether.");
         tip.SetToolTip(seed.Box, "Se repite en cada intento");
         Theme.Fit(this);
         lives.TabIndex = 0; shared.TabIndex = 1; filtered.TabIndex = 2; seed.TabIndex = 3; ok.TabIndex = 4; no.TabIndex = 5; ActiveControl = lives;

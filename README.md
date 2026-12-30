@@ -120,8 +120,10 @@ Al crear un mundo (botón **«Empezar otro mundo»** o **«Reglas»**, dentro de
 | --- | --- |
 | **Vidas del equipo** | De 1 a 5. Mientras queden vidas, quien muere pulsa «Observar mundo» y vuelve a la partida. Con la última se acaba el intento. |
 | **Vida compartida** | Todos tenéis la misma barra de vida: el daño y las curaciones de uno los notan todos. Necesita Minecraft 26.1 o posterior. |
-| **Semillas filtradas (MCSR)** | Si «Semilla» está vacía, busca mundos con aldea, portal en ruinas, bastión y fortaleza cerca. Necesita Minecraft 26.4 o posterior. |
+| **Semillas filtradas (estilo MCSR)** | Con «Semilla» vacía, sortea una salida cerca de una aldea con herrero de armas, un portal en ruinas de superficie, un naufragio, un templo del desierto o un tesoro enterrado (20 % cada una). Busca también un bastión y una fortaleza cerca de la entrada estimada al Nether. Necesita Minecraft 26.4 o posterior. |
 | **Semilla** | Vacía es un mundo al azar (o filtrado si está activado). Si escribes una, se repite en cada intento. |
+
+El filtro funciona en tu PC con los datos del servidor de Minecraft. Se inspira en las [salas privadas de MCSR Ranked](https://wiki.mcsrranked.com/gameplay/seed) y no consulta su API. Comprueba las estructuras y, en las aldeas, exige una herrería con cofre. Las distancias se estiman desde el centro del chunk de inicio. El botín, la lava y el punto exacto donde apareces dependen del juego. Si la búsqueda falla o supera los 45 segundos, el launcher lo indica en el registro y usa una semilla al azar.
 
 En **«Versión»** eliges con qué versión de Minecraft se juega. El mundo nuevo que se cree al morir alguien usará estas mismas reglas.
 
